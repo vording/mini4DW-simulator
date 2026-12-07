@@ -15,10 +15,16 @@
 npm install
 npm run dev        # 開発サーバー
 npm test           # ユニットテスト（Vitest）
-npm run build      # 型チェック + 本番ビルド（dist/）
+npm run build      # 型チェック + 本番ビルド（リポジトリ直下の index.html と assets/ に出力）
 ```
 
+## 公開（GitHub Pages）
+GitHub Pages はブランチ直下をそのまま公開する設定になっているため、**ビルド結果（`index.html`・`assets/`）もコミットします**。
+ソースを変更したら `npm run build` を実行し、生成された `index.html` と `assets/` を一緒にコミット・プッシュしてください。
+（ソース側の HTML は `app/index.html` です。直下の `index.html` はビルドで上書きされるので直接編集しないでください。）
+
 ## 構成
+- `app/` … 開発・ビルド用の HTML と入口
 - `src/types.ts` … データモデル
 - `src/logic/` … 計算・判定・検証などの純粋関数（`__tests__` にテスト）
 - `src/storage/` … 初期データと localStorage 同期
