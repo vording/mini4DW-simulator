@@ -14,7 +14,7 @@ export type Tab = 'build' | 'parts' | 'rpm' | 'settings';
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'build', label: '試作', icon: 'build' },
   { id: 'parts', label: 'パーツ', icon: 'inventory_2' },
-  { id: 'rpm', label: '回転数', icon: 'mic' },
+  { id: 'rpm', label: '回転数', icon: 'cyclone' },
   { id: 'settings', label: '設定', icon: 'settings' },
 ];
 
