@@ -329,15 +329,14 @@ export function BuildScreen() {
         </div>
       </header>
 
-      <div className="lab-grid">
+      <div className="dash">
         {isDesktop && (
-          <Panel title="パーツ棚" className="lab-shelf">
+          <Panel title="パーツ棚" className="dash-shelf lab-shelf">
             {shelf}
           </Panel>
         )}
 
-        <div className="lab-center">
-          <Panel title={build.name} right={<span className="muted small">図やスロットを押すとパーツを選べます</span>}>
+          <Panel title={build.name} className="dash-diagram" right={<span className="muted small">図を押すとパーツを選べます</span>}>
             <Hub stats={stats}>
               <MachineDiagram
                 build={build}
@@ -350,7 +349,7 @@ export function BuildScreen() {
               />
             </Hub>
           </Panel>
-          <Panel title="装着パーツ">
+          <Panel title="装着パーツ" className="dash-slots">
             <SlotList build={build} parts={data.parts} activeSlot={activeSlot} onSelect={selectSlot} onRemove={onRemove} />
             <OverrideEditor
               key={build.id}
@@ -358,10 +357,8 @@ export function BuildScreen() {
               onChange={(overrides, extraWeightG) => setBuild((x) => ({ ...x, overrides, extraWeightG }))}
             />
           </Panel>
-        </div>
 
-        <div className="lab-results">
-          <Panel title="性能">
+          <Panel title="性能" className="dash-stats">
             <div className="stat-grid">
               <StatTile label="理論最高速" value={stats.topSpeedKmh} unit="km/h" base={b?.topSpeedKmh} better="up" accent />
               <StatTile
@@ -394,7 +391,7 @@ export function BuildScreen() {
             )}
           </Panel>
 
-          <Panel title="加速シミュレーション（目安）">
+          <Panel title="加速シミュレーション（目安）" className="dash-accel">
             <AccelChart
               distanceM={ACCEL_DISTANCE_M}
               series={[
@@ -408,8 +405,7 @@ export function BuildScreen() {
             </p>
           </Panel>
 
-          <div className="lab-pair">
-            <Panel title="バランス">
+            <Panel title="バランス" className="dash-radar">
               <RadarChart
                 axes={[...SCORE_AXES]}
                 series={[
@@ -418,17 +414,17 @@ export function BuildScreen() {
                 ]}
               />
             </Panel>
-            <Panel title="重量内訳">
+            <Panel title="重量内訳" className="dash-weight">
               {breakdown.length > 0 ? (
                 <DonutChart items={breakdown} unit="g" center={`${stats.weightG}g`} />
               ) : (
                 <p className="note">重量のわかるパーツが装着されていません。</p>
               )}
             </Panel>
-          </div>
 
           <Panel
             title="車検"
+            className="dash-check"
             right={
               <select
                 className="select-sm"
@@ -479,7 +475,7 @@ export function BuildScreen() {
             </p>
           </Panel>
 
-          <Panel title="この構成に足りないパーツ">
+          <Panel title="この構成に足りないパーツ" className="dash-missing">
             {stats.missing.length === 0 ? (
               <p className="note">すべて手持ちのパーツで組めます。</p>
             ) : (
@@ -502,7 +498,6 @@ export function BuildScreen() {
               </>
             )}
           </Panel>
-        </div>
       </div>
 
       {!isDesktop && sheetSlot && (

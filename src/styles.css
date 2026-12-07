@@ -1198,61 +1198,85 @@ input[aria-invalid='true'] {
 /* ============================================================
    試作画面
    ============================================================ */
-.lab-grid {
+/* ダッシュボード：パネルを直接グリッドに並べ、画面幅に合わせて配置を変える */
+.dash {
   display: grid;
   gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'stats'
+    'diagram'
+    'slots'
+    'accel'
+    'check'
+    'radar'
+    'weight'
+    'missing';
 }
-
-.lab-center,
-.lab-results {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.dash > * {
   min-width: 0;
 }
-
-.lab-pair {
-  display: grid;
-  gap: 12px;
-}
+.dash-shelf { grid-area: shelf; }
+.dash-diagram { grid-area: diagram; }
+.dash-slots { grid-area: slots; }
+.dash-stats { grid-area: stats; }
+.dash-accel { grid-area: accel; }
+.dash-radar { grid-area: radar; }
+.dash-weight { grid-area: weight; }
+.dash-check { grid-area: check; }
+.dash-missing { grid-area: missing; }
 
 @media (min-width: 640px) {
-  .lab-pair {
-    grid-template-columns: 1fr 1fr;
+  .dash {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'stats   stats'
+      'diagram accel'
+      'slots   slots'
+      'check   radar'
+      'check   weight'
+      'missing missing';
   }
 }
 
 @media (min-width: 900px) {
-  .lab-grid {
-    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-    align-items: start;
-  }
-  .lab-results {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-    align-items: start;
+  .dash {
+    grid-template-columns: minmax(250px, 290px) repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'shelf stats   stats'
+      'shelf diagram accel'
+      'shelf slots   slots'
+      'shelf check   radar'
+      'shelf check   weight'
+      'shelf missing missing';
   }
   /* 一緒にスクロールする（画面に貼りつかない）。棚の中身はパネル内でスクロール */
   .lab-shelf {
-    max-height: min(1100px, calc(100dvh - 120px));
+    align-self: start;
+    max-height: calc(100dvh - 120px);
   }
 }
 
-@media (min-width: 1380px) {
-  .lab-grid {
-    grid-template-columns: 300px minmax(0, 1fr) minmax(360px, 440px);
-  }
-  .lab-results {
-    grid-column: auto;
-    display: flex;
-    align-items: stretch;
-  }
-  .lab-pair {
-    grid-template-columns: 1fr;
+@media (min-width: 1280px) {
+  .dash {
+    grid-template-columns: minmax(250px, 290px) repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      'shelf stats   stats   stats'
+      'shelf diagram accel   check'
+      'shelf slots   slots   check'
+      'shelf radar   weight  missing';
   }
 }
 
+/* 図はダッシュボードの1マスに収まる大きさにする */
+.dash-diagram .hub {
+  max-width: min(100%, 250px, 34vh);
+}
+@media (min-width: 640px) {
+  .dash-diagram .hub {
+    max-width: min(100%, 320px, 40vh);
+  }
+}
 
 /* パーツ棚 */
 .shelf {
@@ -1536,12 +1560,8 @@ input[aria-invalid='true'] {
   padding: 0;
   display: grid;
   gap: 6px;
-}
-
-@media (min-width: 640px) {
-  .slot-list {
-    grid-template-columns: 1fr 1fr;
-  }
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  align-items: start;
 }
 
 .slot {
@@ -1565,6 +1585,7 @@ input[aria-invalid='true'] {
 
 .slot--multi {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
 }
 
@@ -1609,6 +1630,7 @@ input[aria-invalid='true'] {
 
 .slot-sub .slot-part {
   flex: 1;
+  min-width: 0;
   font-size: 0.85rem;
 }
 
@@ -1619,9 +1641,14 @@ input[aria-invalid='true'] {
   gap: 8px;
 }
 
-@media (min-width: 640px) and (max-width: 1379px) {
+@media (min-width: 640px) {
   .stat-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1380px) {
+  .dash-stats .stat-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
@@ -2492,4 +2519,15 @@ input[aria-invalid='true'] {
   margin-top: 6px;
   font-size: 0.85rem;
   color: rgb(var(--accent-rgb));
+}
+
+/* ダッシュボードは中身が長くなりすぎないよう、一覧はパネル内でスクロール */
+.dash-missing .missing-list {
+  max-height: 320px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.stat-diff .muted {
+  white-space: nowrap;
+  font-size: 0.9em;
 }

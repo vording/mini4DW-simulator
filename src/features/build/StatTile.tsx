@@ -33,7 +33,7 @@ export function StatTile({ label, value, unit, digits = 1, base, better = 'none'
       {diff !== null && (
         <div className={`stat-diff ${cls}`}>
           {Math.abs(diff) < eps ? '±0' : `${diff > 0 ? '+' : ''}${fmt(diff)}`}
-          <span className="muted"> （ベース {fmt(base!)}）</span>
+          <span className="muted"> ベース {fmt(base!)}</span>
         </div>
       )}
       {note && <div className="stat-note">{note}</div>}
