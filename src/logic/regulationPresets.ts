@@ -34,6 +34,12 @@ export const REGULATION_TEMPLATES: RegulationTemplate[] = [
     create: (parts) => official(parts, 'ストッククラス', motorNames(parts)),
   },
   {
+    name: 'B-MAX GP',
+    description:
+      'Basic-MAX GP 競技会規則（ver5.0・2026年6月施行）の例。タミヤの公認競技会規則に、加工の禁止（基本はポン付け）などの独自の制限を加えたもの。モーターはタミヤの規則で使えるものすべて（主催者が制限する場合あり）。加工・摩耗の制限はアプリでは判定しません。',
+    create: (parts) => official(parts, 'B-MAX GP', motorNames(parts)),
+  },
+  {
     name: 'チューン系モーター限定',
     description: 'ショップレースなどでよくある、ノーマル・トルクチューン2・レブチューン2・アトミックチューン2（PRO含む）だけ使えるクラスの例。',
     create: (parts) => official(parts, 'チューン系モーター限定', motorNames(parts, (n) => TUNE.test(n))),
