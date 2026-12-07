@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Icon } from '../../components/Icon';
 import { Panel } from '../../components/Panel';
 import { Sheet } from '../../components/Sheet';
 import { NumberField } from '../../components/NumberField';
@@ -124,7 +125,7 @@ function SlotList({
             </button>
             {p && (
               <button type="button" className="icon-btn slot-remove" aria-label={`${s.label}を外す`} onClick={() => onRemove(s.key)}>
-                ✕
+                <Icon name="close" size="1.1em" />
               </button>
             )}
           </li>
@@ -152,7 +153,7 @@ function SlotList({
                   </span>
                   {own(p, counts.get(id) ?? 0)}
                   <button type="button" className="icon-btn slot-remove" aria-label={`${p?.name ?? 'パーツ'}を外す`} onClick={() => onRemove(s.key, i)}>
-                    ✕
+                    <Icon name="close" size="1.1em" />
                   </button>
                 </div>
               );
@@ -277,7 +278,7 @@ export function BuildScreen() {
     <div className="screen lab">
       <header className="lab-header">
         <div className="lab-title">
-          <span className="lab-kicker">MACHINE LAB</span>
+          <span className="lab-kicker">BUILD</span>
           <h1>マシン試作</h1>
         </div>
         <div className="lab-selectors">
@@ -309,15 +310,19 @@ export function BuildScreen() {
           </label>
           <div className="row-gap row-wrap">
             <button type="button" className="btn btn--sm btn--outline" onClick={() => addBuild(true)}>
+              <Icon name="content_copy" size="1.1em" />
               複製して試す
             </button>
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => addBuild(false)}>
+              <Icon name="add" size="1.1em" />
               新規
             </button>
             <button type="button" className="btn btn--sm btn--ghost" onClick={renameBuild}>
+              <Icon name="edit" size="1.1em" />
               名前変更
             </button>
             <button type="button" className="btn btn--sm btn--ghost btn--danger" onClick={deleteBuild} disabled={data.builds.length <= 1}>
+              <Icon name="delete" size="1.1em" />
               削除
             </button>
           </div>
@@ -469,7 +474,9 @@ export function BuildScreen() {
                 </li>
               ))}
             </ul>
-            <p className="note">⚠️ {OFFICIAL_NOTICE}</p>
+            <p className="note">
+              <Icon name="warning" size="1.1em" /> {OFFICIAL_NOTICE}
+            </p>
           </Panel>
 
           <Panel title="この構成に足りないパーツ">

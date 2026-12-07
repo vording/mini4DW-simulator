@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon, type IconName } from './components/Icon';
 import { useAppData } from './storage/AppDataContext';
 import { Starfield } from './components/Starfield';
 import { useTheme } from './components/useTheme';
@@ -10,11 +11,11 @@ import { RegulationSettingsScreen } from './features/regulation/RegulationSettin
 
 export type Tab = 'build' | 'parts' | 'rpm' | 'settings';
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'build', label: '試作', icon: '🏎️' },
-  { id: 'parts', label: 'パーツ', icon: '🧰' },
-  { id: 'rpm', label: '回転数', icon: '🎙️' },
-  { id: 'settings', label: '設定', icon: '⚙️' },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'build', label: '試作', icon: 'build' },
+  { id: 'parts', label: 'パーツ', icon: 'inventory_2' },
+  { id: 'rpm', label: '回転数', icon: 'mic' },
+  { id: 'settings', label: '設定', icon: 'settings' },
 ];
 
 export default function App() {
@@ -36,8 +37,8 @@ export default function App() {
       <nav className="tabbar" aria-label="機能の切り替え">
         <div className="tabbar-brand">
           <span className="brand-mark" aria-hidden />
-          MINI 4WD
-          <small>RACE LAB</small>
+          MACHINE LAB
+          <small>MINI 4WD</small>
         </div>
         {TABS.map((t) => (
           <button
@@ -52,7 +53,7 @@ export default function App() {
             }}
           >
             <span className="tab-icon" aria-hidden>
-              {t.icon}
+              <Icon name={t.icon} filled={tab === t.id} />
             </span>
             <span className="tab-label">{t.label}</span>
           </button>
@@ -64,7 +65,7 @@ export default function App() {
           aria-label={theme === 'dark' ? 'ライトモードにする' : 'ダークモードにする'}
           title={theme === 'dark' ? 'ライトモードにする' : 'ダークモードにする'}
         >
-          <span aria-hidden>{theme === 'dark' ? '☀️' : '🌙'}</span>
+          <Icon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} />
           <span className="theme-toggle-label">{theme === 'dark' ? 'ライト' : 'ダーク'}</span>
         </button>
       </nav>
@@ -73,7 +74,7 @@ export default function App() {
           <div className="banner banner--warn app-warning" role="alert">
             <span>{warning}</span>
             <button type="button" className="icon-btn" onClick={dismissWarning} aria-label="閉じる">
-              ✕
+              <Icon name="close" />
             </button>
           </div>
         )}

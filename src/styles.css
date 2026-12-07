@@ -290,10 +290,16 @@ hr {
   cursor: pointer;
 }
 
+.icon {
+  display: inline-block;
+  vertical-align: -0.2em;
+  flex-shrink: 0;
+}
+
 .tab-icon {
-  font-size: 1.3rem;
+  display: inline-flex;
+  font-size: 1.5rem;
   line-height: 1;
-  filter: grayscale(0.6) brightness(0.9);
   transition: transform 0.2s, filter 0.2s;
 }
 
@@ -304,8 +310,8 @@ hr {
 }
 
 .tab.is-active .tab-icon {
-  filter: none;
-  transform: scale(1.12);
+  transform: scale(1.1);
+  filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.7));
 }
 
 .tab.is-active::before {
@@ -746,7 +752,7 @@ hr {
 }
 
 .back-btn {
-  font-size: 2rem;
+  font-size: 1.4rem;
   line-height: 1;
   color: var(--c-cyan-2);
 }
@@ -1034,6 +1040,8 @@ input[aria-invalid='true'] {
 }
 
 .stepper-btn {
+  display: grid;
+  place-items: center;
   width: var(--tap);
   height: var(--tap);
   border: 0;
@@ -2154,6 +2162,8 @@ input[aria-invalid='true'] {
 }
 
 .fab {
+  display: grid;
+  place-items: center;
   position: fixed;
   right: 16px;
   bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 16px);
@@ -2407,6 +2417,8 @@ input[aria-invalid='true'] {
 }
 
 .tag-remove {
+  display: grid;
+  place-items: center;
   width: 32px;
   height: 32px;
   border: 0;

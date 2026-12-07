@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/Icon';
 import { Panel } from '../../components/Panel';
 import { NumberField } from '../../components/NumberField';
 import { useAnimatedNumber } from '../../components/useAnimatedNumber';
@@ -276,7 +277,7 @@ export function RpmScreen() {
               </button>
             ) : (
               <button type="button" className="btn btn--primary btn--lg btn--glow" onClick={() => void start()}>
-                🎙 {phase === 'done' ? 'もう一度計測' : `${durationSec}秒間 録音して計測`}
+                <Icon name="mic" filled /> {phase === 'done' ? 'もう一度計測' : `${durationSec}秒間 録音して計測`}
               </button>
             )}
           </div>
@@ -429,7 +430,7 @@ export function RpmScreen() {
                         update((d) => ({ ...d, rpmMeasurements: d.rpmMeasurements.filter((x) => x.id !== m.id) }))
                       }
                     >
-                      ✕
+                      <Icon name="close" size="1.1em" />
                     </button>
                   </li>
                 ))}

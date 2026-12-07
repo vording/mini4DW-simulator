@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from '../../components/Icon';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { NumberField } from '../../components/NumberField';
 import { useAppData } from '../../storage/AppDataContext';
@@ -106,7 +107,7 @@ export function RegulationSettingsScreen({ onBack }: { onBack: () => void }) {
       <p className="note">使用可能なモーター・電池は、パーツの名前と一致したものがOKになります。</p>
 
       <div className="banner banner--warn" role="note">
-        ⚠️ {OFFICIAL_NOTICE}
+        <Icon name="warning" /> {OFFICIAL_NOTICE}
       </div>
 
       <section className="card">
@@ -130,10 +131,10 @@ export function RegulationSettingsScreen({ onBack }: { onBack: () => void }) {
         </div>
         <div className="row-gap row-wrap">
           <button type="button" className="btn btn--outline btn--sm" onClick={() => addSet(null)}>
-            ＋ 新規（初期値）
+            <Icon name="add" /> 新規（初期値）
           </button>
           <button type="button" className="btn btn--outline btn--sm" onClick={() => addSet(current)}>
-            複製
+            <Icon name="content_copy" /> 複製
           </button>
           <button
             type="button"

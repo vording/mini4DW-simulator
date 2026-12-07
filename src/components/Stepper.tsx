@@ -1,3 +1,5 @@
+import { Icon } from './Icon';
+
 interface Props {
   value: number;
   onChange: (next: number) => void;
@@ -16,13 +18,13 @@ export function Stepper({ value, onChange, min = 0, label }: Props) {
         disabled={value <= min}
         aria-label={`${label}を減らす`}
       >
-        −
+        <Icon name="remove" />
       </button>
       <span className="stepper-value" aria-live="polite">
         {value}
       </span>
       <button type="button" className="stepper-btn" onClick={() => onChange(value + 1)} aria-label={`${label}を増やす`}>
-        ＋
+        <Icon name="add" />
       </button>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from '../../components/Icon';
 import { Panel } from '../../components/Panel';
 import { Stepper } from '../../components/Stepper';
 import { useAppData } from '../../storage/AppDataContext';
@@ -145,7 +146,7 @@ export function InventoryScreen() {
       )}
 
       <button type="button" className="fab" onClick={() => setEditing({ mode: 'new' })} aria-label="パーツを追加">
-        ＋
+        <Icon name="add" size={32} />
       </button>
 
       {editing && (

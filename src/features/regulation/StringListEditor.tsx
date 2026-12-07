@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from '../../components/Icon';
 
 interface Props {
   title: string;
@@ -39,7 +40,7 @@ export function StringListEditor({ title, items, onChange, placeholder, suggesti
                 aria-label={`${item}を削除`}
                 onClick={() => onChange(items.filter((x) => x !== item))}
               >
-                ✕
+                <Icon name="close" size="1.1em" />
               </button>
             </li>
           ))}
@@ -74,7 +75,8 @@ export function StringListEditor({ title, items, onChange, placeholder, suggesti
           <span className="chips-label">候補：</span>
           {restSuggestions.map((s) => (
             <button key={s} type="button" className="chip" onClick={() => add(s)}>
-              ＋{s}
+              <Icon name="add" size="1em" />
+              {s}
             </button>
           ))}
         </div>

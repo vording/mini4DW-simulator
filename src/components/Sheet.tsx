@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { Icon } from './Icon';
 import { createPortal } from 'react-dom';
 
 interface Props {
@@ -28,7 +29,7 @@ export function Sheet({ title, onClose, children, footer }: Props) {
         <div className="sheet-header">
           <h2>{title}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="閉じる">
-            ✕
+            <Icon name="close" />
           </button>
         </div>
         <div className="sheet-body">{children}</div>
