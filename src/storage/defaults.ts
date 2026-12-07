@@ -35,81 +35,120 @@ const REAR = 95;
 const MID = 50;
 const FRONT = 5;
 
-const chassis = (
-  name: string,
-  weightG: number,
-  lengthMm: number,
-  heightMm: number,
-  efficiencyPct: number,
-  stabilityPt: number,
-  motorPosPct: number,
-  layout: { wheelbaseMm: number; widthMm: number; batteryPosPct: number; batteryHeightMm: number },
-  memo: string,
-) =>
+interface ChassisData {
+  weightG: number;
+  /** 全長・全高・最低地上高 */
+  lengthMm: number;
+  heightMm: number;
+  groundClearanceMm: number;
+  efficiencyPct: number;
+  stabilityPt: number;
+  motorPosPct: number;
+  wheelbaseMm: number;
+  /** 左右のタイヤの間の本体の幅 */
+  widthMm: number;
+  batteryPosPct: number;
+  batteryHeightMm: number;
+  treadFrontMm: number;
+  treadRearMm: number;
+  kitGearRatio: number;
+}
+
+const chassis = (name: string, d: ChassisData, memo: string) => {
+  const { weightG, ...spec } = d;
+  return p(name, 'シャーシ', weightG, { kind: 'chassis', ...spec }, 'プラ', `${memo}。${MEMO}`);
+};
+
+const motor = (name: string, rpm: number, stallTorqueMNm: number, shafts: 1 | 2, memo: string, official?: string) =>
   p(
     name,
-    'シャーシ',
-    weightG,
-    { kind: 'chassis', lengthMm, heightMm, groundClearanceMm: 2, efficiencyPct, stabilityPt, motorPosPct, ...layout },
-    'プラ',
-    `${memo}。${MEMO}`,
+    'モーター',
+    shafts === 2 ? 19 : 17,
+    { kind: 'motor', rpm, stallTorqueMNm, shafts },
+    '',
+    `${memo}。${official ? `公式の回転数（推奨負荷時）は ${official}r/min。` : ''}アプリの回転数は電圧3V・無負荷の目安。回転数タブで実測すると正確になります`,
   );
 
-const motor = (name: string, rpm: number, stallTorqueMNm: number, memo: string) =>
-  p(name, 'モーター', 17, { kind: 'motor', rpm, stallTorqueMNm }, '', `${memo}。回転数は電圧3Vでの無負荷の目安。回転数タブで実測すると正確になります`);
+const gear = (name: string, ratio: number, shafts: 1 | 2, memo: string) =>
+  p(name, 'ギア', 3, { kind: 'gear', ratio, shafts }, 'プラ', `${shafts === 2 ? '両軸（ミッドシップ）シャーシ用' : '片軸シャーシ用'}。${memo}。${MEMO}`);
 
-const tire = (name: string, weightG: number, diameterMm: number, grip: number, rollingPct: number, memo: string) =>
-  p(name, 'タイヤ', weightG, { kind: 'tire', diameterMm, grip, rollingPct }, 'ゴム', `${memo}。重量はホイール込み4本`);
+const tire = (name: string, weightG: number, diameterMm: number, widthMm: number, grip: number, rollingPct: number, memo: string) =>
+  p(name, 'タイヤ', weightG, { kind: 'tire', diameterMm, grip, rollingPct, widthMm }, 'ゴム', `${memo}。重量はホイール込み4本`);
 
 const roller = (name: string, weightG: number, diameterMm: number, frictionPct: number, material: PartMaterial) =>
   p(name, 'ローラー', weightG, { kind: 'roller', diameterMm, frictionPct }, material, `重量は1個あたり。${MEMO}`);
 
-const effect = (name: string, category: PartCategory, weightG: number, stabilityPt: number, cornerPt: number, material: PartMaterial, memo: string) =>
-  p(name, category, weightG, { kind: 'effect', stabilityPt, cornerPt }, material, `${memo}。${MEMO}`);
+const effect = (
+  name: string,
+  category: PartCategory,
+  weightG: number,
+  stabilityPt: number,
+  cornerPt: number,
+  posPct: number,
+  material: PartMaterial,
+  memo: string,
+) => p(name, category, weightG, { kind: 'effect', stabilityPt, cornerPt, posPct }, material, `${memo}。${MEMO}`);
+
+/** 前バンパー・後バンパーの位置（前軸 0 〜 後軸 100） */
+const FRONT_END = -15;
+const REAR_END = 115;
 
 /**
  * アプリ同梱の汎用パーツ（目安データ）。
  * 重量・回転数・トルク・効果（安定性・コーナー・効率など）はいずれも目安の値で、実物とは異なる。
+ * シャーシの全長・ホイールベース・トレッド・最低地上高・標準ギヤ比はタミヤのシャーシセレクトガイドを参考にした値
+ * （記載が確認できなかったものは推定）。
  */
 export function defaultParts(): Part[] {
   const list = [
     // シャーシ：重量はシャフト・ターミナル・ギヤ込みの目安
-    chassis('スーパーIIシャーシ', 34, 155, 42, 68, 0, REAR, { wheelbaseMm: 80, widthMm: 60, batteryPosPct: 40, batteryHeightMm: 16 }, 'リヤモーター。軽くて扱いやすい定番'),
-    chassis('スーパーXXシャーシ', 37, 160, 42, 68, 2, REAR, { wheelbaseMm: 84, widthMm: 60, batteryPosPct: 40, batteryHeightMm: 16 }, 'リヤモーター。ホイールベースが長め'),
-    chassis('スーパーTZ-Xシャーシ', 32, 155, 40, 67, -2, REAR, { wheelbaseMm: 80, widthMm: 60, batteryPosPct: 40, batteryHeightMm: 14 }, 'リヤモーター。軽量・低重心だが剛性は低め'),
-    chassis('ARシャーシ', 35, 158, 42, 70, 2, REAR, { wheelbaseMm: 82, widthMm: 64, batteryPosPct: 42, batteryHeightMm: 15 }, 'リヤモーター。剛性が高く駆動効率が良い'),
-    chassis('VZシャーシ', 31, 155, 40, 70, 1, REAR, { wheelbaseMm: 82, widthMm: 62, batteryPosPct: 42, batteryHeightMm: 14 }, 'リヤモーター。AR系をさらに軽量化'),
-    chassis('FM-Aシャーシ', 35, 158, 42, 70, 4, FRONT, { wheelbaseMm: 82, widthMm: 64, batteryPosPct: 62, batteryHeightMm: 15 }, 'フロントモーター。前寄りの重心で着地が安定'),
-    chassis('MSシャーシ', 39, 160, 42, 72, 6, MID, { wheelbaseMm: 82, widthMm: 68, batteryPosPct: 50, batteryHeightMm: 17 }, 'ミッドシップ（両軸モーター）。重心が中央で安定'),
-    chassis('MEシャーシ', 36, 160, 42, 74, 7, MID, { wheelbaseMm: 82, widthMm: 66, batteryPosPct: 50, batteryHeightMm: 14 }, 'ミッドシップ（両軸モーター）。軽量・低重心で剛性が高い'),
-    chassis('MAシャーシ', 38, 160, 42, 73, 6, MID, { wheelbaseMm: 82, widthMm: 66, batteryPosPct: 50, batteryHeightMm: 15 }, 'ミッドシップ（両軸モーター）。駆動効率が高い'),
+    chassis('スーパーIIシャーシ', { weightG: 34, lengthMm: 155, heightMm: 42, groundClearanceMm: 2, efficiencyPct: 68, stabilityPt: 0, motorPosPct: REAR, wheelbaseMm: 80, widthMm: 52, batteryPosPct: 40, batteryHeightMm: 16, treadFrontMm: 64, treadRearMm: 64, kitGearRatio: 4.2 }, 'リヤモーター。軽くて扱いやすい定番'),
+    chassis('スーパーXXシャーシ', { weightG: 37, lengthMm: 160, heightMm: 42, groundClearanceMm: 2, efficiencyPct: 68, stabilityPt: 2, motorPosPct: REAR, wheelbaseMm: 84, widthMm: 52, batteryPosPct: 40, batteryHeightMm: 16, treadFrontMm: 64, treadRearMm: 64, kitGearRatio: 3.5 }, 'リヤモーター。ホイールベースが長め'),
+    chassis('スーパーTZ-Xシャーシ', { weightG: 32, lengthMm: 155, heightMm: 40, groundClearanceMm: 2, efficiencyPct: 67, stabilityPt: -2, motorPosPct: REAR, wheelbaseMm: 82, widthMm: 52, batteryPosPct: 40, batteryHeightMm: 14, treadFrontMm: 64, treadRearMm: 64, kitGearRatio: 4 }, 'リヤモーター。軽量・低重心だが剛性は低め'),
+    chassis('ARシャーシ', { weightG: 35, lengthMm: 155, heightMm: 42, groundClearanceMm: 5, efficiencyPct: 70, stabilityPt: 2, motorPosPct: REAR, wheelbaseMm: 82, widthMm: 55, batteryPosPct: 42, batteryHeightMm: 15, treadFrontMm: 67, treadRearMm: 67, kitGearRatio: 4.2 }, 'リヤモーター。剛性が高く駆動効率が良い'),
+    chassis('VZシャーシ', { weightG: 31, lengthMm: 158, heightMm: 40, groundClearanceMm: 2.5, efficiencyPct: 70, stabilityPt: 1, motorPosPct: REAR, wheelbaseMm: 80, widthMm: 47, batteryPosPct: 42, batteryHeightMm: 14, treadFrontMm: 59.5, treadRearMm: 65.5, kitGearRatio: 3.5 }, 'リヤモーター。コンパクトで低重心・軽量'),
+    chassis('FM-Aシャーシ', { weightG: 35, lengthMm: 150, heightMm: 42, groundClearanceMm: 2.5, efficiencyPct: 70, stabilityPt: 4, motorPosPct: FRONT, wheelbaseMm: 83, widthMm: 47, batteryPosPct: 62, batteryHeightMm: 15, treadFrontMm: 59.5, treadRearMm: 59.5, kitGearRatio: 3.5 }, 'フロントモーター。前寄りの重心で着地が安定'),
+    chassis('MSシャーシ', { weightG: 39, lengthMm: 152, heightMm: 42, groundClearanceMm: 4, efficiencyPct: 72, stabilityPt: 6, motorPosPct: MID, wheelbaseMm: 80, widthMm: 55, batteryPosPct: 50, batteryHeightMm: 17, treadFrontMm: 67, treadRearMm: 69, kitGearRatio: 4 }, 'ミッドシップ（両軸モーター）。3分割構造で重心が中央'),
+    chassis('MEシャーシ', { weightG: 36, lengthMm: 156, heightMm: 42, groundClearanceMm: 2.5, efficiencyPct: 74, stabilityPt: 7, motorPosPct: MID, wheelbaseMm: 80, widthMm: 48, batteryPosPct: 50, batteryHeightMm: 14, treadFrontMm: 60, treadRearMm: 66, kitGearRatio: 3.5 }, 'ミッドシップ（両軸モーター）。軽量・低重心で剛性が高い'),
+    chassis('MAシャーシ', { weightG: 38, lengthMm: 156, heightMm: 42, groundClearanceMm: 2.2, efficiencyPct: 73, stabilityPt: 6, motorPosPct: MID, wheelbaseMm: 80, widthMm: 47, batteryPosPct: 50, batteryHeightMm: 15, treadFrontMm: 59.5, treadRearMm: 59.5, kitGearRatio: 3.5 }, 'ミッドシップ（両軸モーター）。一体型で駆動効率が高い'),
 
-    // モーター
-    motor('ノーマルモーター', 15000, 3.6, 'キット付属'),
-    motor('トルクチューン2モーター', 18000, 7.2, 'トルク型。登りや重いマシンに強い'),
-    motor('レブチューン2モーター', 19100, 5.4, '回転型。直線の伸び重視'),
-    motor('アトミックチューン2モーター', 18400, 6.6, 'バランス型'),
-    motor('ライトダッシュモーター', 21600, 6.4, 'ダッシュ系の入門'),
-    motor('ハイパーダッシュ3モーター', 25600, 6.6, 'ダッシュ系の定番'),
-    motor('パワーダッシュモーター', 29000, 7.0, 'ハイパワー・トルク寄り'),
-    motor('スプリントダッシュモーター', 31900, 6.2, 'ハイパワー・回転寄り'),
+    // モーター（片軸：リヤ・フロントモーターのシャーシ用）
+    motor('ノーマルモーター', 15000, 3.6, 1, 'キット付属'),
+    motor('トルクチューン2モーター', 18000, 7.2, 1, 'トルク型。登りや重いマシンに強い', '12,300〜14,700'),
+    motor('レブチューン2モーター', 19100, 5.4, 1, '回転型。直線の伸び重視', '13,400〜15,200'),
+    motor('アトミックチューン2モーター', 18400, 6.6, 1, 'バランス型', '12,700〜14,900'),
+    motor('ライトダッシュモーター', 21600, 6.4, 1, 'ダッシュ系の入門'),
+    motor('ハイパーダッシュ3モーター', 25600, 6.6, 1, 'ダッシュ系の定番', '17,200〜21,200'),
+    motor('パワーダッシュモーター', 29000, 7.0, 1, 'ハイパワー・トルク寄り'),
+    motor('スプリントダッシュモーター', 31900, 6.2, 1, 'ハイパワー・回転寄り'),
+    // モーター（両軸：ミッドシップのシャーシ用）
+    motor('ノーマルモーター（両軸）', 15000, 3.6, 2, 'ミッドシップのキット付属'),
+    motor('トルクチューン2 PROモーター', 18000, 7.2, 2, '両軸のトルク型'),
+    motor('レブチューン2 PROモーター', 19100, 5.4, 2, '両軸の回転型'),
+    motor('アトミックチューン2 PROモーター', 17900, 6.6, 2, '両軸のバランス型', '12,300〜14,500'),
+    motor('ハイパーダッシュPROモーター', 25600, 6.6, 2, '両軸のダッシュ系'),
+    motor('マッハダッシュPROモーター', 29000, 6.8, 2, '両軸のハイパワー'),
 
-    // ギヤ
-    p('超速ギヤ（3.5:1）', 'ギア', 3, { kind: 'gear', ratio: 3.5 }, 'プラ', `最高速重視。${MEMO}`),
-    p('ハイスピードEXギヤ（3.7:1）', 'ギア', 3, { kind: 'gear', ratio: 3.7 }, 'プラ', `速度と加速のバランス。${MEMO}`),
-    p('ハイスピードギヤ（4:1）', 'ギア', 3, { kind: 'gear', ratio: 4.0 }, 'プラ', `加速寄り。${MEMO}`),
-    p('標準ギヤ（4.2:1）', 'ギア', 3, { kind: 'gear', ratio: 4.2 }, 'プラ', `キット付属。${MEMO}`),
-    p('パワーギヤ（5:1）', 'ギア', 3, { kind: 'gear', ratio: 5.0 }, 'プラ', `トルク重視。登り・重いマシン向け。${MEMO}`),
+    // ギヤ（片軸シャーシ用）
+    gear('超速ギヤ（3.5:1）', 3.5, 1, '最高速重視'),
+    gear('ハイスピードEXギヤ（3.7:1）', 3.7, 1, '速度と加速のバランス'),
+    gear('ハイスピードギヤ（4:1）', 4.0, 1, '加速寄り'),
+    gear('標準ギヤ（4.2:1）', 4.2, 1, 'キット付属'),
+    gear('パワーギヤ（5:1）', 5.0, 1, 'トルク重視。登り・重いマシン向け'),
+    // ギヤ（両軸シャーシ用）
+    gear('超速ギヤ（両軸用・3.5:1）', 3.5, 2, '最高速重視'),
+    gear('ハイスピードEXギヤ（両軸用・3.7:1）', 3.7, 2, '速度と加速のバランス'),
+    gear('ハイスピードギヤ（両軸用・4:1）', 4.0, 2, '加速寄り'),
 
     // タイヤ
-    tire('大径ローハイトタイヤ（ハード）', 18, 31, 0.8, 100, '大径で最高速が伸びる。重く重心が高い'),
-    tire('大径ローフリクションタイヤ', 18, 31, 0.6, 85, '大径・低摩擦。よく転がるが空転しやすい'),
-    tire('ローハイトタイヤ（ハード）', 14, 26, 0.8, 100, '中径の定番'),
-    tire('ローハイトタイヤ（スーパーハード）', 14, 26, 0.65, 92, '跳ねにくく転がりが軽い'),
-    tire('ローハイトタイヤ（ソフト）', 14, 26, 1.0, 112, 'グリップが高く発進が強い。転がりは重い'),
-    tire('ローハイトタイヤ（ローフリクション）', 14, 26, 0.55, 82, 'コースとの摩擦が小さく伸びる'),
-    tire('小径ナロータイヤ', 11, 24, 0.75, 95, '小径・軽量。加速重視で最高速は控えめ'),
-    tire('中空ゴム小径タイヤ', 10, 24, 0.9, 105, '小径・軽量でグリップ高め'),
+    tire('大径ローハイトタイヤ（ハード）', 18, 31, 9, 0.8, 100, '大径で最高速が伸びる。重く重心が高い'),
+    tire('大径ローフリクションタイヤ', 18, 31, 9, 0.6, 85, '大径・低摩擦。よく転がるが空転しやすい'),
+    tire('ローハイトタイヤ（ハード）', 14, 26, 8.5, 0.8, 100, '中径の定番'),
+    tire('ローハイトタイヤ（スーパーハード）', 14, 26, 8.5, 0.65, 92, '跳ねにくく転がりが軽い'),
+    tire('ローハイトタイヤ（ソフト）', 14, 26, 8.5, 1.0, 112, 'グリップが高く発進が強い。転がりは重い'),
+    tire('ローハイトタイヤ（ローフリクション）', 14, 26, 8.5, 0.55, 82, 'コースとの摩擦が小さく伸びる'),
+    tire('小径ナロータイヤ', 11, 24, 8, 0.75, 95, '小径・軽量。加速重視で最高速は控えめ'),
+    tire('中空ゴム小径タイヤ', 10, 24, 9, 0.9, 105, '小径・軽量でグリップ高め'),
 
     // 電池
     p('アルカリ電池（2本）', '電池', 46, { kind: 'battery', voltage: 2.8 }, '', `走行中の電圧は目安。${MEMO}`),
@@ -139,15 +178,16 @@ export function defaultParts(): Part[] {
     p('ギヤ用ベアリングセット', 'ベアリング', 1.5, { kind: 'bearing', efficiencyGainPct: 2 }, 'ステンレス', `カウンターギヤなどの軸受け。${MEMO}`),
 
     // ブレーキ（安定性＋、コーナー−）
-    effect('ブレーキスポンジ（1mm）', 'ブレーキ', 1, 6, -2, 'ゴム', '弱めのブレーキ'),
-    effect('ブレーキスポンジ（3mm）', 'ブレーキ', 1.5, 10, -5, 'ゴム', '強めのブレーキ。スピードは落ちやすい'),
-    effect('リヤブレーキステー＋スポンジ', 'ブレーキ', 4, 12, -4, 'FRP', 'リヤに張り出すブレーキ'),
+    effect('ブレーキスポンジ（1mm）', 'ブレーキ', 1, 6, -2, REAR_END, 'ゴム', '弱めのブレーキ'),
+    effect('ブレーキスポンジ（3mm）', 'ブレーキ', 1.5, 10, -5, REAR_END, 'ゴム', '強めのブレーキ。スピードは落ちやすい'),
+    effect('リヤブレーキステー＋スポンジ', 'ブレーキ', 4, 12, -4, REAR_END + 8, 'FRP', 'リヤに張り出すブレーキ'),
 
     // マスダンパー（安定性＋）
-    effect('マスダンパー（ライト・5g）', 'マスダンパー', 5, 6, 0, 'ステンレス', '着地の跳ねを抑える'),
-    effect('マスダンパー（ヘビー・10g）', 'マスダンパー', 10, 10, 0, 'ステンレス', 'よく効くが重くなる'),
-    effect('サイドマスダンパー', 'マスダンパー', 8, 8, 1, 'ステンレス', '左右に付けて横揺れも抑える'),
-    effect('ボールリンクマスダンパー', 'マスダンパー', 12, 14, 1, 'ステンレス', '動きが大きく制振効果が高い'),
+    effect('マスダンパー（ライト・5g）', 'マスダンパー', 5, 6, 0, 105, 'ステンレス', '着地の跳ねを抑える'),
+    effect('マスダンパー（ヘビー・10g）', 'マスダンパー', 10, 10, 0, 105, 'ステンレス', 'よく効くが重くなる'),
+    effect('フロントマスダンパー（ライト・5g）', 'マスダンパー', 5, 6, 0, FRONT_END + 5, 'ステンレス', '前に付けるマスダンパー。前の跳ねを抑える'),
+    effect('サイドマスダンパー', 'マスダンパー', 8, 8, 1, 50, 'ステンレス', '左右に付けて横揺れも抑える'),
+    effect('ボールリンクマスダンパー', 'マスダンパー', 12, 14, 1, 100, 'ステンレス', '動きが大きく制振効果が高い'),
 
     // ボディ（空気抵抗）
     p('標準ボディ', 'ボディ', 14, { kind: 'body', dragPct: 100, stabilityPt: 0 }, 'プラ', `キット付属。${MEMO}`),
@@ -156,10 +196,10 @@ export function defaultParts(): Part[] {
     p('ウイング付きボディ', 'ボディ', 16, { kind: 'body', dragPct: 118, stabilityPt: 4 }, 'プラ', `ダウンフォースで安定するが抵抗が大きい。${MEMO}`),
 
     // その他
-    effect('フロントスライドダンパー', 'その他', 6, 6, 6, 'FRP', '壁への当たりをいなしてコーナーを抜けやすくする'),
-    effect('リヤスライドダンパー', 'その他', 7, 6, 5, 'FRP', '同上（リヤ）'),
-    effect('スタビポール（ゴムリング付）', 'その他', 1.5, 4, -2, 'プラ', 'コースアウト防止。壁に当たると減速'),
-    effect('フロントアンダーガード', 'その他', 2, 2, 0, 'プラ', '着地時の引っかかり防止'),
+    effect('フロントスライドダンパー', 'その他', 6, 6, 6, FRONT_END, 'FRP', '壁への当たりをいなしてコーナーを抜けやすくする'),
+    effect('リヤスライドダンパー', 'その他', 7, 6, 5, REAR_END, 'FRP', '同上（リヤ）'),
+    effect('スタビポール（ゴムリング付）', 'その他', 1.5, 4, -2, FRONT_END, 'プラ', 'コースアウト防止。壁に当たると減速'),
+    effect('フロントアンダーガード', 'その他', 2, 2, 0, FRONT_END + 5, 'プラ', '着地時の引っかかり防止'),
   ];
   for (const part of list) part.unitPrice = PRICES[part.name] ?? null;
   return list;
@@ -189,6 +229,16 @@ const PRICES: Record<string, number> = {
   'ハイスピードギヤ（4:1）': 330,
   '標準ギヤ（4.2:1）': 220,
   'パワーギヤ（5:1）': 330,
+  '超速ギヤ（両軸用・3.5:1）': 330,
+  'ハイスピードEXギヤ（両軸用・3.7:1）': 330,
+  'ハイスピードギヤ（両軸用・4:1）': 330,
+  'ノーマルモーター（両軸）': 330,
+  'トルクチューン2 PROモーター': 462,
+  'レブチューン2 PROモーター': 462,
+  'アトミックチューン2 PROモーター': 462,
+  'ハイパーダッシュPROモーター': 506,
+  'マッハダッシュPROモーター': 660,
+  'フロントマスダンパー（ライト・5g）': 440,
   '大径ローハイトタイヤ（ハード）': 660,
   大径ローフリクションタイヤ: 660,
   'ローハイトタイヤ（ハード）': 550,
@@ -244,7 +294,9 @@ export function defaultRegulationSet(motorNames: string[], name = '公式大会�
       heightMm: { min: null, max: 70 },
       groundClearanceMm: { min: 1, max: null },
       weightG: { min: 90, max: null },
-      rollerCount: { min: null, max: 6 },
+      rollerCount: { min: null, max: null },
+      tireDiameterMm: { min: 22, max: 35 },
+      tireWidthMm: { min: 8, max: 26 },
     },
     allowedMotors: [...new Set(motorNames)],
     allowedBatteries: ['アルカリ電池（2本）', 'ニッケル水素電池（2本）'],

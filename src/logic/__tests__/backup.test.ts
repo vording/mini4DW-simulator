@@ -53,6 +53,30 @@ describe('export / import', () => {
     expect(r.data.parts.find((p) => p.name === 'ARシャーシ')!.spec).toMatchObject({ wheelbaseMm: 82, batteryHeightMm: 15 });
     expect(r.data.parts.some((p) => p.name === 'MEシャーシ')).toBe(true);
   });
+  it('旧レギュレーションはタイヤの規定を補い、初期セットのローラー数の上限（6個）を外す', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    d.regulationSets[0].limits.rollerCount = { min: null, max: 6 };
+    delete d.regulationSets[0].limits.tireDiameterMm;
+    delete d.regulationSets[0].limits.tireWidthMm;
+    const r = validateAppData(d);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.regulationSets[0].limits.tireDiameterMm).toEqual({ min: 22, max: 35 });
+    expect(r.data.regulationSets[0].limits.rollerCount).toEqual({ min: null, max: null });
+  });
+  it('旧データのモーター・ギヤには片軸を補う', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    for (const p of d.parts) if (p.spec.kind === 'motor' || p.spec.kind === 'gear') delete p.spec.shafts;
+    const r = validateAppData(d);
+    expect(r.ok && r.data.parts.find((p) => p.name === 'ハイパーダッシュ3モーター')!.spec).toMatchObject({ shafts: 1 });
+    expect(r.ok && r.data.parts.find((p) => p.name === 'マッハダッシュPROモーター')!.spec).toMatchObject({ shafts: 2 });
+  });
+  it('以前のコースのひな形は新しい既定のコースに置き換える', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    d.course = { name: '3レーン（標準・目安）', lengthM: 120, straightPct: 60, cornerCount: 8, jumpCount: 1, jumpAngleDeg: 12 };
+    const r = validateAppData(d);
+    expect(r.ok && r.data.course.name).toBe('5レーン 公式大会（ジャパンカップ級）');
+  });
   it('汎用パーツの編集内容は残る', () => {
     const d = sample();
     d.parts[1].unitPrice = 1234;

@@ -41,9 +41,20 @@ export type PartSpec =
       batteryPosPct: number | null;
       /** 電池の中心の高さ(mm)。低いほど低重心 */
       batteryHeightMm: number | null;
+      /** 前後のトレッド（左右のタイヤの中心間隔, mm） */
+      treadFrontMm: number | null;
+      treadRearMm: number | null;
+      /** キット標準のギヤ比 */
+      kitGearRatio: number | null;
     }
-  | { kind: 'motor'; rpm: number | null; stallTorqueMNm: number | null }
-  | { kind: 'gear'; ratio: number | null }
+  | {
+      kind: 'motor';
+      rpm: number | null;
+      stallTorqueMNm: number | null;
+      /** 1 = 片軸（リヤ・フロントモーターのシャーシ用）、2 = 両軸（ミッドシップ用） */
+      shafts: number | null;
+    }
+  | { kind: 'gear'; ratio: number | null; /** 1 = 片軸シャーシ用、2 = 両軸（ミッドシップ）用 */ shafts: number | null }
   | {
       kind: 'tire';
       diameterMm: number | null;
@@ -51,6 +62,8 @@ export type PartSpec =
       grip: number | null;
       /** 転がり抵抗(%)。標準 = 100 */
       rollingPct: number | null;
+      /** タイヤ幅(mm) */
+      widthMm: number | null;
     }
   | { kind: 'battery'; voltage: number | null }
   | {
@@ -72,6 +85,8 @@ export type PartSpec =
       kind: 'effect';
       stabilityPt: number | null;
       cornerPt: number | null;
+      /** 付ける前後位置（前軸 0 〜 後軸 100。前バンパー ≒ −15、後バンパー ≒ 115）。重心とマスダンパーの効きに反映 */
+      posPct: number | null;
     }
   | { kind: 'none' };
 
@@ -145,6 +160,8 @@ export const NUMERIC_SPEC_KEYS = [
   'groundClearanceMm',
   'weightG',
   'rollerCount',
+  'tireDiameterMm',
+  'tireWidthMm',
 ] as const;
 export type NumericSpecKey = (typeof NUMERIC_SPEC_KEYS)[number];
 
@@ -161,12 +178,14 @@ export interface MachineSpec {
   values: Record<NumericSpecKey, number | null>;
   motor: string;
   battery: string;
+  /** シャーシに付かないパーツ（片軸・両軸の違いなど） */
+  fitIssues: string[];
 }
 
 export type CheckStatus = 'ok' | 'ng' | 'unset';
 
 export interface CheckItemResult {
-  key: NumericSpecKey | 'motor' | 'battery';
+  key: NumericSpecKey | 'motor' | 'battery' | 'fit';
   label: string;
   status: CheckStatus;
   value?: string;

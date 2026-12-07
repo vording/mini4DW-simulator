@@ -4,6 +4,7 @@ import { centerOfGravity, type CenterOfGravity } from './cog';
 import { courseOutRisk, jumpRisk, simulateLap, type LapResult, type Risk } from './course';
 import { checkMachine, summarize } from './regulation';
 import { equippedIds, specValue } from './parts';
+import { fitIssue, swapChassis } from './compat';
 import type { RegulationSet } from '../types';
 
 /** 構成の総合評価（1周タイム・重心・危険度まで） */
@@ -47,7 +48,8 @@ export interface GearAdvice {
 }
 
 export function adviseGear(build: MachineBuild, parts: Part[], course: Course): GearAdvice {
-  const gears = parts.filter((p) => p.category === 'ギア' && (specValue(p.spec, 'ratio') ?? 0) > 0);
+  const chassis = parts.find((p) => p.id === build.slots.chassis);
+  const gears = parts.filter((p) => p.category === 'ギア' && (specValue(p.spec, 'ratio') ?? 0) > 0 && fitIssue(p, chassis) === null);
   const options: GearOption[] = gears.map((g) => {
     const e = evaluateBuild({ ...build, slots: { ...build.slots, gear: g.id } }, parts, course);
     return {
@@ -110,6 +112,7 @@ export function rankEffects(build: MachineBuild, parts: Part[], course: Course, 
   const ref = evaluateBuild(build, parts, course);
   const byId = new Map(parts.map((p) => [p.id, p]));
   const current = new Set(equippedIds(build.slots));
+  const chassis = build.slots.chassis ? byId.get(build.slots.chassis) : undefined;
   const out: EffectCandidate[] = [];
 
   for (const part of parts) {
@@ -117,7 +120,13 @@ export function rankEffects(build: MachineBuild, parts: Part[], course: Course, 
     let slots: BuildSlots | null = null;
     let action = '';
     const single = SINGLE_BY_CATEGORY[part.category];
-    if (single) {
+    if (fitIssue(part, chassis) !== null) continue;
+    if (single === 'chassis') {
+      if (s.chassis === part.id) continue;
+      slots = swapChassis(s, part.id, parts);
+      const swapped = slots.motor !== s.motor || slots.gear !== s.gear;
+      action = swapped ? '交換（モーター・ギヤも付け替え）' : s.chassis ? '交換' : '装着';
+    } else if (single) {
       if (s[single] === part.id) continue;
       slots = { ...s, [single]: part.id };
       action = s[single] ? '交換' : '装着';

@@ -3,6 +3,7 @@ import { adviseGear, evaluateBuild, planModification, rankEffects, sortEffects }
 import { centerOfGravity, describeCogX } from '../cog';
 import { COURSE_PRESETS, DEFAULT_COURSE, courseOutRisk, jumpRisk, simulateLap, validCourse } from '../course';
 import { computeBuildStats } from '../build';
+import { buildFitIssues, fitIssue, requiredShafts, swapChassis } from '../compat';
 import { createDefaultData, emptyBuild } from '../../storage/defaults';
 
 const data = createDefaultData();
@@ -84,7 +85,8 @@ describe('重心', () => {
 describe('ギヤ比の最適値', () => {
   const g = adviseGear(tuned, data.parts, DEFAULT_COURSE);
   it('全ギヤを比べ、最速を選ぶ', () => {
-    expect(g.options.length).toBe(data.parts.filter((p) => p.category === 'ギア').length);
+    // 片軸シャーシ（AR）なので片軸シャーシ用のギヤだけを比べる
+    expect(g.options.length).toBe(data.parts.filter((p) => p.category === 'ギア' && p.spec.kind === 'gear' && p.spec.shafts === 1).length);
     expect(g.options.filter((o) => o.current)).toHaveLength(1);
     const min = Math.min(...g.options.map((o) => o.lapTime!));
     expect(g.best!.lapTime).toBe(min);
@@ -139,5 +141,34 @@ describe('改造の手間・費用', () => {
     const p = planModification(tuned, null, data.parts);
     expect(p.changes.every((c) => c.from === null)).toBe(true);
     expect(p.effort).toBe(3);
+  });
+});
+
+describe('シャーシとモーター・ギヤの取り付け', () => {
+  const ma = byName('MAシャーシ');
+  const ar = byName('ARシャーシ');
+  const hd3 = byName('ハイパーダッシュ3モーター');
+  it('ミッドシップには片軸モーター・片軸用ギヤが付かない', () => {
+    expect(fitIssue(hd3, ma)).toContain('付きません');
+    expect(fitIssue(hd3, ar)).toBeNull();
+    expect(fitIssue(byName('ハイパーダッシュPROモーター'), ar)).toContain('片軸');
+    expect(requiredShafts(ma)).toBe(2);
+    expect(requiredShafts(byName('FM-Aシャーシ'))).toBe(1);
+  });
+  it('シャーシを替えると、付かなくなるモーター・ギヤを近いものに付け替える', () => {
+    const slots = swapChassis(tuned.slots, ma.id, data.parts);
+    const motor = data.parts.find((p) => p.id === slots.motor)!;
+    const gear = data.parts.find((p) => p.id === slots.gear)!;
+    expect(motor.name).toBe('ハイパーダッシュPROモーター');
+    expect(gear.name).toBe('超速ギヤ（両軸用・3.5:1）');
+    expect(buildFitIssues({ ...tuned, slots }, data.parts)).toEqual([]);
+    expect(buildFitIssues({ ...tuned, slots: { ...tuned.slots, chassis: ma.id } }, data.parts)).toHaveLength(2);
+  });
+  it('ランキングに付かないパーツは出さず、シャーシの交換はモーター・ギヤも付け替えて比べる', () => {
+    const list = rankEffects(tuned, data.parts, DEFAULT_COURSE, reg);
+    expect(list.some((c) => c.part.name === 'ハイパーダッシュPROモーター')).toBe(false);
+    const toMa = list.find((c) => c.part.id === ma.id)!;
+    expect(toMa.action).toContain('付け替え');
+    expect(toMa.regulationNg).toBe(false);
   });
 });

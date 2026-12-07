@@ -43,6 +43,9 @@ export interface ChassisLayout {
   motorPosPct: number;
   batteryPosPct: number;
   batteryHeightMm: number;
+  treadFrontMm: number;
+  treadRearMm: number;
+  kitGearRatio: number | null;
   /** 前軸からシャーシ前端までの長さ（%、マイナス） */
   frontEndPct: number;
   /** 前軸からシャーシ後端まで（%、100 超） */
@@ -57,10 +60,13 @@ export function chassisLayout(chassis: Part | undefined): ChassisLayout {
   return {
     lengthMm,
     wheelbaseMm,
-    widthMm: v('widthMm', 62),
+    widthMm: v('widthMm', 52),
     motorPosPct: v('motorPosPct', DEFAULT_MOTOR_POS),
     batteryPosPct: v('batteryPosPct', DEFAULT_BATTERY_POS),
     batteryHeightMm: v('batteryHeightMm', DEFAULT_BATTERY_HEIGHT),
+    treadFrontMm: v('treadFrontMm', 64),
+    treadRearMm: v('treadRearMm', v('treadFrontMm', 64)),
+    kitGearRatio: chassis ? specValue(chassis.spec, 'kitGearRatio') : null,
     frontEndPct: (-overhang / wheelbaseMm) * 100,
     rearEndPct: 100 + (overhang / wheelbaseMm) * 100,
   };
@@ -101,9 +107,9 @@ export function centerOfGravity(build: MachineBuild, parts: Part[]): CenterOfGra
   for (const id of s.others) {
     const p = byId.get(id);
     if (!p) continue;
+    const pos = specValue(p.spec, 'posPct');
     if (p.category === 'ベアリング') put(id, 50, axleH);
-    else if (p.category === 'ブレーキ') put(id, stayR, 4);
-    else put(id, OTHER_POS[p.category].x, OTHER_POS[p.category].h);
+    else put(id, pos ?? OTHER_POS[p.category].x, OTHER_POS[p.category].h);
   }
   if (build.extraWeightG > 0) items.push({ w: build.extraWeightG, x: 50, h: 10 });
 

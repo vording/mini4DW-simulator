@@ -21,7 +21,7 @@ const signed = (v: number, digits = 2, unit = '') => `${v > 0 ? '+' : v < 0 ? '�
 
 // ---------- コース・1周タイム ----------
 const COURSE_FIELDS: { key: keyof typeof COURSE_LIMITS; label: string; unit: string; integer?: boolean }[] = [
-  { key: 'lengthM', label: '1周の長さ', unit: 'm' },
+  { key: 'lengthM', label: '1周の長さ（1レーン）', unit: 'm' },
   { key: 'straightPct', label: '直線の割合', unit: '%', integer: true },
   { key: 'cornerCount', label: 'コーナーの数', unit: '個', integer: true },
   { key: 'jumpCount', label: 'ジャンプの数', unit: '個', integer: true },
@@ -135,7 +135,7 @@ export function LapPanel({
         <summary>コースを設定（{course.lengthM}m・コーナー{course.cornerCount}・ジャンプ{course.jumpCount}）</summary>
         <CourseEditor key={JSON.stringify(course)} course={course} onChange={onCourseChange} />
       </details>
-      <p className="note">直線は加速の計算、コーナーはローラーの摩擦による減速、ジャンプは着地での失速から見積もった目安です。坂やレーンチェンジは含みません。</p>
+      <p className="note">直線は加速の計算、コーナーはローラーの摩擦による減速、ジャンプは着地での失速から見積もった目安です。坂やレーンチェンジは含みません。1周は1レーン分（5レーンのレースは5周）。</p>
     </Panel>
   );
 }

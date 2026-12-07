@@ -10,7 +10,7 @@ import { newId } from '../../logic/id';
 import { NUMERIC_SPEC_KEYS, type NumericSpecKey, type RegulationSet } from '../../types';
 import { StringListEditor } from './StringListEditor';
 
-export const OFFICIAL_NOTICE = '規定値は仮の値です。タミヤ公式の最新の競技規則で確認してください。';
+export const OFFICIAL_NOTICE = '初期値はタミヤの公認競技会規則を参考にしています。規則は改定されることがあるので、大会の前に最新の規則を確認してください。';
 
 interface Draft {
   id: string;

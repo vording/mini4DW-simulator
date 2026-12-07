@@ -18,13 +18,13 @@ export const SPEC_KIND_BY_CATEGORY: Record<PartCategory, SpecKind> = {
 export function emptySpec(kind: SpecKind): PartSpec {
   switch (kind) {
     case 'chassis':
-      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null, efficiencyPct: null, stabilityPt: null, motorPosPct: null, wheelbaseMm: null, widthMm: null, batteryPosPct: null, batteryHeightMm: null };
+      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null, efficiencyPct: null, stabilityPt: null, motorPosPct: null, wheelbaseMm: null, widthMm: null, batteryPosPct: null, batteryHeightMm: null, treadFrontMm: null, treadRearMm: null, kitGearRatio: null };
     case 'motor':
-      return { kind, rpm: null, stallTorqueMNm: null };
+      return { kind, rpm: null, stallTorqueMNm: null, shafts: null };
     case 'gear':
-      return { kind, ratio: null };
+      return { kind, ratio: null, shafts: null };
     case 'tire':
-      return { kind, diameterMm: null, grip: null, rollingPct: null };
+      return { kind, diameterMm: null, grip: null, rollingPct: null, widthMm: null };
     case 'roller':
       return { kind, diameterMm: null, frictionPct: null };
     case 'battery':
@@ -36,7 +36,7 @@ export function emptySpec(kind: SpecKind): PartSpec {
     case 'body':
       return { kind, dragPct: null, stabilityPt: null };
     case 'effect':
-      return { kind, stabilityPt: null, cornerPt: null };
+      return { kind, stabilityPt: null, cornerPt: null, posPct: null };
     case 'none':
       return { kind };
   }
@@ -55,8 +55,23 @@ export interface SpecFieldMeta {
   exclusiveMin?: boolean;
   /** マイナスの値も入力できる */
   allowNegative?: boolean;
+  /** 上限（指定がなければマイナス可の項目は 100、それ以外はなし） */
+  max?: number;
+  /** 一覧での表示（指定がなければ数値＋単位） */
+  format?: (v: number) => string;
   hint?: string;
 }
+
+const SHAFTS_FIELD: SpecFieldMeta = {
+  key: 'shafts',
+  label: '軸',
+  unit: '',
+  integer: true,
+  exclusiveMin: true,
+  max: 2,
+  format: (v) => (v === 2 ? '両軸' : '片軸'),
+  hint: '1＝片軸（リヤ・フロントモーターのシャーシ用）、2＝両軸（ミッドシップ用）',
+};
 
 export const SPEC_FIELDS: Record<SpecKind, SpecFieldMeta[]> = {
   chassis: [
@@ -70,16 +85,24 @@ export const SPEC_FIELDS: Record<SpecKind, SpecFieldMeta[]> = {
     { key: 'widthMm', label: 'シャーシ幅', unit: 'mm', exclusiveMin: true, hint: 'タイヤ・ステーを除いた本体の幅（図に反映）' },
     { key: 'batteryPosPct', label: '電池の位置', unit: '%', hint: '前軸 0 〜 後軸 100（重心に反映）' },
     { key: 'batteryHeightMm', label: '電池の高さ', unit: 'mm', hint: '地面から電池の中心まで（低いほど低重心）' },
+    { key: 'treadFrontMm', label: 'トレッド（前）', unit: 'mm', exclusiveMin: true, hint: '左右のタイヤの中心間隔（図に反映）' },
+    { key: 'treadRearMm', label: 'トレッド（後）', unit: 'mm', exclusiveMin: true },
+    { key: 'kitGearRatio', label: '標準ギヤ比', unit: ': 1', exclusiveMin: true, hint: 'キットに付いているギヤ比（参考）' },
   ],
   motor: [
-    { key: 'rpm', label: '回転数', unit: 'rpm', integer: true, exclusiveMin: true, hint: '電圧3Vでの無負荷回転数' },
+    { key: 'rpm', label: '回転数', unit: 'rpm', integer: true, exclusiveMin: true, hint: '電圧3Vでの無負荷回転数の目安。公式の回転数は負荷時の値で、これより低い' },
     { key: 'stallTorqueMNm', label: '最大トルク', unit: 'mN·m', exclusiveMin: true, hint: '停止時（ストール）のトルク' },
+    SHAFTS_FIELD,
   ],
-  gear: [{ key: 'ratio', label: 'ギア比', unit: ': 1', exclusiveMin: true }],
+  gear: [
+    { key: 'ratio', label: 'ギア比', unit: ': 1', exclusiveMin: true },
+    { ...SHAFTS_FIELD, hint: '1＝片軸シャーシ用、2＝両軸（ミッドシップ）シャーシ用' },
+  ],
   tire: [
     { key: 'diameterMm', label: '直径', unit: 'mm', exclusiveMin: true },
     { key: 'grip', label: 'グリップ', unit: 'μ', exclusiveMin: true, hint: '大きいほど発進で空転しにくい（ハード 0.8 前後）' },
     { key: 'rollingPct', label: '転がり抵抗', unit: '%', exclusiveMin: true, hint: '標準 100。小さいほど伸びる' },
+    { key: 'widthMm', label: '幅', unit: 'mm', exclusiveMin: true, hint: '公式規則は外径 22〜35mm・幅 8〜26mm' },
   ],
   battery: [{ key: 'voltage', label: '実効電圧（2本）', unit: 'V', exclusiveMin: true, hint: '走行中（負荷時）の電圧の目安' }],
   roller: [
@@ -95,6 +118,14 @@ export const SPEC_FIELDS: Record<SpecKind, SpecFieldMeta[]> = {
   effect: [
     { key: 'stabilityPt', label: '安定性', unit: 'pt', allowNegative: true, hint: 'ジャンプ・着地の安定' },
     { key: 'cornerPt', label: 'コーナー', unit: 'pt', allowNegative: true, hint: 'コーナーの抜けやすさ（ブレーキはマイナス）' },
+    {
+      key: 'posPct',
+      label: '付ける位置',
+      unit: '%',
+      allowNegative: true,
+      max: 140,
+      hint: '前軸 0 〜 後軸 100（前バンパー −15・後バンパー 115）。マスダンパーは前後の端ほどよく効く',
+    },
   ],
   none: [],
 };
@@ -110,6 +141,7 @@ export function specSummary(part: Part): string {
     .map((f) => {
       const v = specValue(part.spec, f.key);
       if (v === null) return null;
+      if (f.format) return f.format(v);
       const num = `${f.allowNegative && v > 0 ? '+' : ''}${v.toLocaleString('ja-JP')}`;
       return `${f.label} ${num}${f.unit === ': 1' ? ':1' : f.unit}`;
     })
@@ -120,7 +152,7 @@ export function specSummary(part: Part): string {
 
 /** フォーム入力用の数値チェック条件 */
 export function specFieldOptions(f: SpecFieldMeta) {
-  return { integer: f.integer, exclusiveMin: f.exclusiveMin, min: f.allowNegative ? -100 : 0, max: f.allowNegative ? 100 : undefined };
+  return { integer: f.integer, exclusiveMin: f.exclusiveMin, min: f.allowNegative ? -100 : 0, max: f.max ?? (f.allowNegative ? 100 : undefined) };
 }
 
 // ---------- スロット ----------

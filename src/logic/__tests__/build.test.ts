@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeBuildStats, toMachineSpec } from '../build';
+import { computeBuildStats, massDamperFactor, toMachineSpec } from '../build';
 import { equippedIds, removePartFromSlots, slotsForCategory } from '../parts';
 import { checkMachine, summarize } from '../regulation';
 import { createDefaultData, emptyBuild } from '../../storage/defaults';
@@ -55,7 +55,7 @@ describe('computeBuildStats', () => {
     expect(s.dims.widthMm.source).toBe('unknown');
   });
   it('スペック未入力のパーツは警告', () => {
-    const parts = data.parts.map((p) => (p.id === tuned.slots.motor ? { ...p, spec: { kind: 'motor' as const, rpm: null, stallTorqueMNm: 2 } } : p));
+    const parts = data.parts.map((p) => (p.id === tuned.slots.motor ? { ...p, spec: { kind: 'motor' as const, rpm: null, stallTorqueMNm: 2, shafts: 1 } } : p));
     const s = computeBuildStats(tuned, parts);
     expect(s.topSpeedKmh).toBeNull();
     expect(s.warnings[0]).toContain('回転数が未入力');
@@ -135,8 +135,16 @@ describe('パーツの効果', () => {
   });
   it('マスダンパーは安定性を上げるが重くなる', () => {
     const s = stats(add('マスダンパー（ヘビー・10g）'));
-    expect(s.stability).toBe(ref.stability + 10);
+    expect(s.stability).toBeGreaterThan(ref.stability + 10); // 後ろ端（105%）に付くので 10pt より効く
     expect(s.weightG).toBeCloseTo(ref.weightG + 10, 6);
+  });
+  it('マスダンパーは前後の端ほどよく効き、中央は効きが弱い', () => {
+    expect(massDamperFactor(50)).toBeCloseTo(0.8);
+    expect(massDamperFactor(0)).toBeCloseTo(1.2);
+    expect(massDamperFactor(115)).toBeCloseTo(1.3);
+    expect(massDamperFactor(null)).toBe(1);
+    const side = stats(add('サイドマスダンパー'));
+    expect(side.stability - ref.stability).toBeCloseTo(8 * 0.8, 6);
   });
   it('ベアリングローラーはプラローラーよりコーナーが良い', () => {
     const r = byName('13mmベアリングローラー').id;

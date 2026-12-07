@@ -10,8 +10,8 @@ import type {
   RpmMeasurement,
 } from '../types';
 import { NUMERIC_SPEC_KEYS, PART_CATEGORIES, PART_MATERIALS, SCHEMA_VERSION } from '../types';
-import { createDefaultData, defaultParts, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
-import { DEFAULT_COURSE, validCourse } from './course';
+import { createDefaultData, defaultParts, defaultRegulationSet, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
+import { DEFAULT_COURSE, LEGACY_PRESET_NAMES, validCourse } from './course';
 import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec } from './parts';
 
 export const EXPORT_APP_ID = 'mini4wd-race-prep';
@@ -61,7 +61,12 @@ function checkRegulationSet(v: unknown, i: number): RegulationSet {
   const w = `レギュレーション設定[${i + 1}]`;
   assert(isObj(v) && isStr(v.id) && isStr(v.name) && isObj(v.limits), `${w} の形式が不正です`);
   const limits = {} as RegulationSet['limits'];
-  for (const k of NUMERIC_SPEC_KEYS) limits[k] = checkLimit((v.limits as Obj)[k], `${w}.${k}`);
+  const raw = v.limits as Obj;
+  // タイヤの規定がない旧データは公式規則の値で補い、初期セットのローラー数の上限（6個）は外す
+  const legacy = !('tireDiameterMm' in raw);
+  const official = defaultRegulationSet([]).limits;
+  for (const k of NUMERIC_SPEC_KEYS) limits[k] = legacy && !(k in raw) ? { ...official[k] } : checkLimit(raw[k], `${w}.${k}`);
+  if (legacy && v.name === '公式大会用（仮）' && limits.rollerCount.max === 6) limits.rollerCount = { min: null, max: null };
   const motors = arr(v.allowedMotors, `${w}.allowedMotors`);
   const batteries = arr(v.allowedBatteries, `${w}.allowedBatteries`);
   assert(motors.every(isStr) && batteries.every(isStr), `${w} のモーター/電池リストが不正です`);
@@ -77,7 +82,7 @@ function checkSpec(v: unknown, category: Part['category'], w: string, lenient: b
   const spec = emptySpec(kind) as unknown as Record<string, unknown>;
   for (const f of SPEC_FIELDS[kind]) {
     const val = (v as Obj)[f.key] ?? null;
-    const ok = val === null || (isNum(val) && (f.allowNegative || val >= 0));
+    const ok = val === null || (isNum(val) && (f.allowNegative || val >= 0) && (f.max === undefined || val <= f.max));
     if (lenient && !ok) continue;
     assert(ok, `${w} のスペック（${f.label}）が不正です`);
     spec[f.key] = val;
@@ -156,7 +161,7 @@ function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
 
 /** コース設定。無い・不正なら標準のコースにする（古いデータには無い） */
 function checkCourse(v: unknown): Course {
-  if (!isObj(v)) return { ...DEFAULT_COURSE };
+  if (!isObj(v) || (isStr(v.name) && LEGACY_PRESET_NAMES.includes(v.name))) return { ...DEFAULT_COURSE };
   const c = {
     name: isStr(v.name) ? v.name : DEFAULT_COURSE.name,
     lengthM: v.lengthM,

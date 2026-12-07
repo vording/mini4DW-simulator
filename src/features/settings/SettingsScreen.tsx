@@ -130,7 +130,7 @@ export function SettingsScreen({
         </Panel>
         <Panel title="レギュレーション">
           <p className="note">
-            規定値のセット（{data.regulationSets.map((s) => s.name).join('、')}）を編集します。規定値は仮の値です。タミヤ公式の最新の競技規則で確認してください。
+            規定値のセット（{data.regulationSets.map((s) => s.name).join('、')}）を編集します。初期値はタミヤの公認競技会規則を参考にしています。規則は改定されることがあるので、大会の前に最新の規則を確認してください。
           </p>
           <button type="button" className="btn btn--outline" onClick={onOpenRegulationSettings}>
             レギュレーション設定を開く

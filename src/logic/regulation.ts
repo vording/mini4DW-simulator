@@ -8,6 +8,8 @@ export const SPEC_META: Record<NumericSpecKey, { label: string; unit: string; in
   groundClearanceMm: { label: '最低地上高', unit: 'mm', integer: false },
   weightG: { label: '重量', unit: 'g', integer: false },
   rollerCount: { label: 'ローラーの数', unit: '個', integer: true },
+  tireDiameterMm: { label: 'タイヤ径', unit: 'mm', integer: false },
+  tireWidthMm: { label: 'タイヤ幅', unit: 'mm', integer: false },
 };
 
 function round(n: number): number {
@@ -49,6 +51,9 @@ export function checkMachine(spec: MachineSpec, set: RegulationSet): CheckItemRe
     ...NUMERIC_SPEC_KEYS.map((k) => checkNumeric(k, spec.values[k], set.limits[k])),
     checkInList('motor', '使用モーター', spec.motor, set.allowedMotors),
     checkInList('battery', '使用電池', spec.battery, set.allowedBatteries),
+    spec.fitIssues.length > 0
+      ? { key: 'fit', label: '取り付け', status: 'ng', reason: spec.fitIssues.join(' / ') }
+      : { key: 'fit', label: '取り付け', status: 'ok', value: 'シャーシに合っています' },
   ];
 }
 

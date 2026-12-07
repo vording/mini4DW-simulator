@@ -12,6 +12,7 @@ import { CostPanel, GearPanel, LapPanel, RankingPanel, RiskPanel } from './Insig
 import { DEFAULT_ACCEL } from '../../logic/accel';
 import { checkMachine, formatLimit, SPEC_META, summarize } from '../../logic/regulation';
 import { chassisLayout } from '../../logic/cog';
+import { swapChassis } from '../../logic/compat';
 import { chassisFamily, FAMILY_LABEL } from '../../logic/chassisShape';
 import { buildScores, SCORE_AXES, weightBreakdown } from '../../logic/score';
 import { parseNumberInput } from '../../logic/validation';
@@ -33,7 +34,7 @@ import { AccelChart } from './AccelChart';
 import { RadarChart } from './RadarChart';
 import { DonutChart } from './DonutChart';
 
-const OFFICIAL_NOTICE = '規定値は仮の値です。タミヤ公式の最新の競技規則で確認してください。';
+const OFFICIAL_NOTICE = '初期値はタミヤの公認競技会規則を参考にしています。規則は改定されることがあるので、大会の前に最新の規則を確認してください。';
 
 const SLOT_CATEGORY: Record<SlotKey, PartCategory | 'all'> = {
   chassis: 'シャーシ',
@@ -170,7 +171,8 @@ function ChassisCaption({ chassis }: { chassis: Part | undefined }) {
     <p className="chassis-caption">
       <span className={`chassis-chip chassis-chip--${family}`}>{FAMILY_LABEL[family]}</span>
       <span>
-        ホイールベース {lay.wheelbaseMm}mm・幅 {lay.widthMm}mm
+        ホイールベース {lay.wheelbaseMm}mm・トレッド {lay.treadFrontMm === lay.treadRearMm ? lay.treadFrontMm : `前${lay.treadFrontMm}/後${lay.treadRearMm}`}mm
+        {lay.kitGearRatio !== null && `・標準ギヤ比 ${lay.kitGearRatio}:1`}
       </span>
       {/* メモの2文目が特徴（1文目はモーター配置） */}
       {chassis.memo.split('。')[1] && <span>{chassis.memo.split('。')[1]}</span>}
@@ -239,7 +241,8 @@ export function BuildScreen() {
     update((d) => ({ ...d, builds: d.builds.map((b) => (b.id === build.id ? fn(b) : b)) }));
 
   const onEquip = (part: Part, slot: SlotKey) => {
-    setBuild((b) => ({ ...b, slots: equipPart(b.slots, slot, part.id) }));
+    // シャーシを替えたら、付かなくなるモーター・ギヤは付くものに自動で付け替える
+    setBuild((b) => ({ ...b, slots: slot === 'chassis' ? swapChassis(b.slots, part.id, data.parts) : equipPart(b.slots, slot, part.id) }));
     if (!isMultiSlot(slot)) setSheetSlot(null);
   };
   const onRemove = (slot: SlotKey, index?: number) => setBuild((b) => ({ ...b, slots: unequip(b.slots, slot, index) }));
@@ -362,7 +365,7 @@ export function BuildScreen() {
                 className="select-sm"
                 aria-label="シャーシの種類"
                 value={build.slots.chassis ?? ''}
-                onChange={(e) => setBuild((x) => ({ ...x, slots: { ...x.slots, chassis: e.target.value || null } }))}
+                onChange={(e) => setBuild((x) => ({ ...x, slots: swapChassis(x.slots, e.target.value || null, data.parts) }))}
               >
                 <option value="">シャーシを選ぶ</option>
                 {chassisList.map((c) => (
@@ -519,7 +522,12 @@ export function BuildScreen() {
                       <span className="check-value">{r.value ? `${r.value}${r.unit ?? ''}` : '—'}</span>
                     </div>
                     <div className="check-limit">
-                      規定：{r.key === 'motor' || r.key === 'battery' ? '使用可能リスト' : formatLimit(regSet.limits[r.key], SPEC_META[r.key].unit)}
+                      規定：
+                      {r.key === 'motor' || r.key === 'battery'
+                        ? '使用可能リスト'
+                        : r.key === 'fit'
+                          ? 'モーター・ギヤの軸がシャーシに合うこと'
+                          : formatLimit(regSet.limits[r.key], SPEC_META[r.key].unit)}
                     </div>
                     {r.status !== 'ok' && r.reason && <div className="check-reason">{r.reason}</div>}
                   </div>

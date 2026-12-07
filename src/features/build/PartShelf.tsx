@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { filterParts } from '../../logic/inventory';
 import { usePaged } from '../../components/usePaged';
+import { fitIssue } from '../../logic/compat';
 import { equippedCount, slotLabel, slotsForCategory, specSummary } from '../../logic/parts';
 import { PART_CATEGORIES, type BuildSlots, type MultiSlotKey, type Part, type PartCategory, type SingleSlotKey } from '../../types';
 
@@ -27,8 +28,9 @@ const SHORT: Partial<Record<SlotKey, string>> = {
 export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCategoryChange }: Props) {
   const [query, setQuery] = useState('');
 
-  // 装着中のパーツを先に並べる（それ以外は元の順）
-  const rank = (p: Part) => (equippedCount(slots, p.id) > 0 ? 0 : 1);
+  // 装着中のパーツを先に、シャーシに付かないパーツを最後に並べる（それ以外は元の順）
+  const chassis = slots.chassis ? parts.find((p) => p.id === slots.chassis) : undefined;
+  const rank = (p: Part) => (equippedCount(slots, p.id) > 0 ? 0 : fitIssue(p, chassis) ? 2 : 1);
   const visible = filterParts(parts, { category, query })
     .filter((p) => !targetSlot || slotsForCategory(p.category).includes(targetSlot))
     .map((p, i) => ({ p, i }))
@@ -66,10 +68,16 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
         {paged.shown.map((p) => {
           const count = equippedCount(slots, p.id);
           const targets = targetSlot ? [targetSlot] : slotsForCategory(p.category);
+          const unfit = fitIssue(p, chassis);
           return (
-            <li key={p.id} className={`shelf-item${count > 0 ? ' is-equipped' : ''}`} title={specSummary(p)}>
+            <li
+              key={p.id}
+              className={`shelf-item${count > 0 ? ' is-equipped' : ''}${unfit ? ' is-unfit' : ''}`}
+              title={unfit ?? specSummary(p)}
+            >
               <div className="shelf-main">
                 <div className="shelf-name">{p.name}</div>
+                {unfit && <div className="shelf-note">このシャーシには付きません</div>}
               </div>
               <div className="shelf-actions">
                 {targets.map((t) => {
@@ -80,7 +88,7 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
                       key={t}
                       type="button"
                       className={`btn btn--sm ${active ? 'btn--ghost' : 'btn--outline'}`}
-                      disabled={active}
+                      disabled={active || (!!unfit && !active)}
                       onClick={() => onEquip(p, t)}
                       title={`${slotLabel(t)}に装着`}
                     >

@@ -2897,3 +2897,5 @@ input[aria-invalid='true'] {
 }
 .chassis-chip--front { color: var(--c-warn); background: rgba(var(--warn-rgb), 0.14); }
 .chassis-chip--mid { color: #16a34a; background: rgba(34, 197, 94, 0.14); }
+.shelf-item.is-unfit { opacity: 0.55; }
+.shelf-note { font-size: 0.7rem; color: var(--c-warn); margin-top: 2px; }

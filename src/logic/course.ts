@@ -1,19 +1,30 @@
 import type { Course } from '../types';
 import { runSegment, type AccelParams } from './accel';
 
-/** コースのひな形（いずれも目安） */
+/**
+ * コースのひな形。「1周」は1レーン分の周回（レースでは全レーンを1周ずつ走る）。
+ * - 5レーン公式大会：ジャパンカップの公式コースは全長 約212m（2025年）・232m（2014年、5周回）→ 1周 約43〜46m
+ * - 3レーン ジュニアサーキット：3周で約20m（タミヤ公式）→ 1周 約6.7m。大きさは約3.1m×1.4m
+ * - オーバルホームサーキット：216×120cm・2レーン。1周 約5m（外周からの推定）
+ * 直線の割合・コーナー数・立体セクション（ジャンプ）の数と角度は、レイアウトから見た推定値。
+ */
 export const COURSE_PRESETS: Course[] = [
-  { name: '3レーン（標準・目安）', lengthM: 120, straightPct: 60, cornerCount: 8, jumpCount: 1, jumpAngleDeg: 12 },
-  { name: '5レーン 大会コース（目安）', lengthM: 200, straightPct: 55, cornerCount: 10, jumpCount: 3, jumpAngleDeg: 18 },
-  { name: 'テクニカル（コーナー多め）', lengthM: 150, straightPct: 40, cornerCount: 14, jumpCount: 2, jumpAngleDeg: 15 },
-  { name: 'ストレート（直線多め）', lengthM: 180, straightPct: 75, cornerCount: 6, jumpCount: 1, jumpAngleDeg: 12 },
+  { name: '5レーン 公式大会（ジャパンカップ級）', lengthM: 44, straightPct: 55, cornerCount: 8, jumpCount: 3, jumpAngleDeg: 15 },
+  { name: '5レーン ショップ常設（推定）', lengthM: 28, straightPct: 55, cornerCount: 6, jumpCount: 2, jumpAngleDeg: 12 },
+  { name: '5レーン テクニカル（推定）', lengthM: 36, straightPct: 40, cornerCount: 10, jumpCount: 4, jumpAngleDeg: 18 },
+  { name: '5レーン スピード（推定）', lengthM: 48, straightPct: 70, cornerCount: 6, jumpCount: 1, jumpAngleDeg: 10 },
+  { name: '3レーン ジュニアサーキット', lengthM: 6.7, straightPct: 50, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
+  { name: 'オーバルホームサーキット（2レーン）', lengthM: 5, straightPct: 38, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
 ];
 
 export const DEFAULT_COURSE: Course = COURSE_PRESETS[0];
 
+/** 以前のバージョンのひな形の名前（読み込み時に新しい既定のコースに置き換える） */
+export const LEGACY_PRESET_NAMES = ['3レーン（標準・目安）', '5レーン 大会コース（目安）', 'テクニカル（コーナー多め）', 'ストレート（直線多め）'];
+
 /** コース設定の入力範囲 */
 export const COURSE_LIMITS = {
-  lengthM: { min: 10, max: 2000 },
+  lengthM: { min: 3, max: 2000 },
   straightPct: { min: 0, max: 100 },
   cornerCount: { min: 1, max: 60 },
   jumpCount: { min: 0, max: 30 },

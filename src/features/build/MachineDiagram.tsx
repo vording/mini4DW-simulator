@@ -31,6 +31,7 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
   const chassisLen = lay.lengthMm;
   const W = lay.widthMm;
   const tireD = (get(s.tire) && specValue(get(s.tire)!.spec, 'diameterMm')) || 26;
+  const tireW = (get(s.tire) && specValue(get(s.tire)!.spec, 'widthMm')) || 9;
 
   const viewH = Math.max(chassisLen, maxLengthMm ?? 0) + 40;
   const cx = VIEW_W / 2;
@@ -66,9 +67,9 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
 
   /** シャーシの輪郭：前端・後端の形はシャーシごと */
   const outline = (() => {
-    const nose = { flat: 0.82, round: 0.62, pointed: 0.4, wide: 0.95 }[shape.nose];
+    const nose = { flat: 1.05, round: 0.8, pointed: 0.5, wide: 1.1 }[shape.nose];
     const noseR = { flat: 2, round: 9, pointed: 3, wide: 5 }[shape.nose];
-    const tail = { square: 0.9, round: 0.75, narrow: 0.58 }[shape.tail];
+    const tail = { square: 1.05, round: 0.85, narrow: 0.7 }[shape.tail];
     const tailR = { square: 2, round: 9, narrow: 4 }[shape.tail];
     // 尖った前端は前軸のすぐ手前まで細いまま
     const noseEnd = shape.nose === 'pointed' ? fy - tw - 1 : fy - tw - 4;
@@ -143,7 +144,7 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
         out.push(<rect key={`oh${y}`} x={cx - 8} y={y - 1.8} width={16} height={3.6} rx={1.8} className="dg-hole" />);
       }
     }
-    if (shape.nose === 'flat') out.push(<rect key="bumper" x={cx - half * 0.82 - 3} y={top - 2.5} width={half * 1.64 + 6} height={4} rx={2} className="dg-bumper" />);
+    if (shape.nose === 'flat') out.push(<rect key="bumper" x={cx - half * 1.05 - 3} y={top - 2.5} width={half * 2.1 + 6} height={4} rx={2} className="dg-bumper" />);
     return out;
   })();
 
@@ -203,18 +204,21 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
       {/* タイヤ */}
       <g className={`dg-hit${activeSlot === 'tire' ? ' is-active' : ''}`} onClick={() => onSlotClick('tire')}>
         <title>{get(s.tire)?.name ?? 'タイヤ未装着'}</title>
-        {wheelY.flatMap((y) =>
-          [-1, 1].map((side) => (
-            <rect
-              key={`${y}-${side}`}
-              x={side < 0 ? cx - W / 2 - 12 : cx + W / 2 + 2}
-              y={y - tireD / 2}
-              width={10}
-              height={tireD}
-              rx={3}
-              className={get(s.tire) ? 'dg-tire' : 'dg-empty'}
-            />
-          )),
+        {wheelY.flatMap((y, axle) =>
+          [-1, 1].map((side) => {
+            const tread = axle === 0 ? lay.treadFrontMm : lay.treadRearMm;
+            return (
+              <rect
+                key={`${axle}-${side}`}
+                x={cx + (side * tread) / 2 - tireW / 2}
+                y={y - tireD / 2}
+                width={tireW}
+                height={tireD}
+                rx={3}
+                className={get(s.tire) ? 'dg-tire' : 'dg-empty'}
+              />
+            );
+          }),
         )}
       </g>
 
@@ -224,9 +228,10 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
         <path d={outline} className={chassisPart ? `dg-chassis dg-chassis--${family}` : 'dg-empty'} />
         {chassisPart && features}
         {/* 車軸（ミッドシップは両軸モーターからのシャフトも） */}
-        {wheelY.map((y) => (
-          <line key={y} x1={cx - W / 2 - 2} y1={y} x2={cx + W / 2 + 2} y2={y} className="dg-axle" />
-        ))}
+        {wheelY.map((y, axle) => {
+          const t = (axle === 0 ? lay.treadFrontMm : lay.treadRearMm) / 2;
+          return <line key={y} x1={cx - t} y1={y} x2={cx + t} y2={y} className="dg-axle" />;
+        })}
         {mid && <line x1={cx} y1={wheelY[0]} x2={cx} y2={wheelY[1]} className="dg-axle" />}
         {chassisPart && (
           <text x={cx} y={motorFront ? bottom - 8 : top + 12} textAnchor="middle" className="dg-chassis-name">

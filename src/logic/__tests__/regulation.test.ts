@@ -7,9 +7,10 @@ const set = defaultRegulationSet(['トルクチューン2']);
 
 function spec(overrides: Partial<MachineSpec['values']> = {}, motor = 'トルクチューン2', battery = 'アルカリ電池（2本）'): MachineSpec {
   return {
-    values: { lengthMm: 160, widthMm: 100, heightMm: 50, groundClearanceMm: 2, weightG: 120, rollerCount: 6, ...overrides },
+    values: { lengthMm: 160, widthMm: 100, heightMm: 50, groundClearanceMm: 2, weightG: 120, rollerCount: 6, tireDiameterMm: 26, tireWidthMm: 8.5, ...overrides },
     motor,
     battery,
+    fitIssues: [],
   };
 }
 
@@ -31,17 +32,22 @@ describe('checkNumeric', () => {
 
 describe('checkMachine', () => {
   it('すべて規定内なら全 OK', () => {
-    expect(summarize(checkMachine(spec(), set))).toEqual({ ok: 8, ng: 0, pending: 0, allOk: true });
+    expect(summarize(checkMachine(spec(), set))).toEqual({ ok: 11, ng: 0, pending: 0, allOk: true });
   });
-  it('NG 項目を検出する', () => {
-    const results = checkMachine(spec({ rollerCount: 8 }, '謎モーター'), set);
+  it('NG 項目を検出する（タイヤ径・モーター）', () => {
+    const results = checkMachine(spec({ tireDiameterMm: 36, rollerCount: 12 }, '謎モーター'), set);
     expect(summarize(results).ng).toBe(2);
     expect(results.find((r) => r.key === 'motor')!.reason).toContain('謎モーター');
-    expect(results.find((r) => r.key === 'rollerCount')!.excess).toBe(2);
+    expect(results.find((r) => r.key === 'tireDiameterMm')!.excess).toBe(1);
+    expect(results.find((r) => r.key === 'rollerCount')!.status).toBe('ok'); // 公式規則はローラー数の制限なし
+  });
+  it('シャーシに付かないパーツは「取り付け」が NG', () => {
+    const r = checkMachine({ ...spec(), fitIssues: ['付きません'] }, set).find((x) => x.key === 'fit')!;
+    expect(r).toMatchObject({ status: 'ng', reason: '付きません' });
   });
   it('未装着・不明があると allOk にならない', () => {
     const s = summarize(checkMachine(spec({ lengthMm: null }, ''), set));
-    expect(s).toEqual({ ok: 6, ng: 0, pending: 2, allOk: false });
+    expect(s).toEqual({ ok: 9, ng: 0, pending: 2, allOk: false });
   });
 });
 

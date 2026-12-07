@@ -1,5 +1,6 @@
 import type { MachineBuild, MachineSpec, Part } from '../types';
 import { equippedIds, specValue } from './parts';
+import { buildFitIssues } from './compat';
 import { DEFAULT_ACCEL, simulateStraight, theoreticalTopSpeedKmh, type AccelParams, type AccelResult } from './accel';
 
 export type DimSource = 'override' | 'auto' | 'unknown';
@@ -18,6 +19,10 @@ export interface BuildStats {
   accel: AccelResult | null;
   dims: { lengthMm: Dim; widthMm: Dim; heightMm: Dim; groundClearanceMm: Dim };
   rollerCount: number;
+  /** タイヤの外径・幅（レギュレーション用） */
+  tire: { diameterMm: number | null; widthMm: number | null };
+  /** シャーシに付かないパーツ（片軸・両軸の違いなど） */
+  fitIssues: string[];
   /** 装着パーツの一覧（同じパーツは個数をまとめる） */
   partList: { part: Part; qty: number }[];
   /** 装着パーツの価格の合計（単価未入力は除く） */
@@ -55,6 +60,21 @@ export const CORNER_BASE = 50;
 const MAX_EFFICIENCY = 0.9;
 
 const clamp100 = (v: number) => Math.max(0, Math.min(100, v));
+
+/**
+ * マスダンパーの付け位置による効きの倍率。中央（50%）で 0.8、前軸・後軸より外側ほど大きく最大 1.3。
+ * 前後の端に付けるほどジャンプの着地でマシンの跳ねを抑えやすい。
+ */
+export function massDamperFactor(posPct: number | null): number {
+  if (posPct === null) return 1;
+  return Math.min(1.3, 0.8 + (0.4 * Math.abs(posPct - 50)) / 50);
+}
+
+/** 効果パーツの安定性 pt（マスダンパーは付け位置で補正） */
+export function effectStability(p: Part): number {
+  const v = specValue(p.spec, 'stabilityPt') ?? 0;
+  return p.category === 'マスダンパー' ? v * massDamperFactor(specValue(p.spec, 'posPct')) : v;
+}
 
 export const ACCEL_DISTANCE_M = 20;
 
@@ -156,7 +176,10 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
   // 安定性：基準 + シャーシ補正 + ブレーキ・マスダンパー・ボディなどの効果 + ローラーの段数
   const extraTiers = Math.max(0, s.frontRollers.length - 1) + Math.max(0, s.rearRollers.length - 1);
   const stability = clamp100(
-    STABILITY_BASE + (val(chassisPart, 'stabilityPt') ?? 0) + sum('stabilityPt', effects) + Math.min(extraTiers, 3) * 3,
+    STABILITY_BASE +
+      (val(chassisPart, 'stabilityPt') ?? 0) +
+      effects.reduce((a, p) => a + effectStability(p), 0) +
+      Math.min(extraTiers, 3) * 3,
   );
 
   // コーナー：ローラーの摩擦（小さいほど良い）と径（大きいほど良い）、効果 pt、重さ
@@ -204,6 +227,8 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
       groundClearanceMm: withOverride(fromChassis('groundClearanceMm'), build.overrides.groundClearanceMm),
     },
     rollerCount: (s.frontRollers.length + s.rearRollers.length) * 2,
+    tire: { diameterMm: diameter, widthMm: val(tire, 'widthMm') },
+    fitIssues: buildFitIssues(build, parts),
     partList,
     cost,
     unpriced,
@@ -227,8 +252,11 @@ export function toMachineSpec(stats: BuildStats): MachineSpec {
       groundClearanceMm: stats.dims.groundClearanceMm.value,
       weightG: stats.weightG > 0 ? stats.weightG : null,
       rollerCount: stats.rollerCount,
+      tireDiameterMm: stats.tire.diameterMm,
+      tireWidthMm: stats.tire.widthMm,
     },
     motor: stats.motorName,
     battery: stats.batteryName,
+    fitIssues: stats.fitIssues,
   };
 }
