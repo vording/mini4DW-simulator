@@ -1,11 +1,12 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  server: {
-    host: true,
-    proxy: {
-      // オンライン対戦用 WebSocket サーバー (npm run server) へ中継
-      '/ws': { target: 'ws://localhost:8787', ws: true },
-    },
+  plugins: [react()],
+  base: './',
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
   },
 });
