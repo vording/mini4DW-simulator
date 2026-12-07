@@ -20,8 +20,12 @@ interface Props {
 const SHORT: Partial<Record<SlotKey, string>> = {
   frontStays: '前に付ける',
   rearStays: '後ろに付ける',
-  frontRollers: '前に追加',
-  rearRollers: '後ろに追加',
+  frontRollerUpper: '前・上段',
+  frontRollerMiddle: '前・中段',
+  frontRollerLower: '前・下段',
+  rearRollerUpper: '後・上段',
+  rearRollerMiddle: '後・中段',
+  rearRollerLower: '後・下段',
   others: '追加',
 };
 
@@ -79,7 +83,7 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
                 <div className="shelf-name">{p.name}</div>
                 {unfit && <div className="shelf-note">このシャーシには付きません</div>}
               </div>
-              <div className="shelf-actions">
+              <div className={`shelf-actions${targets.length > 3 ? ' shelf-actions--grid' : ''}`}>
                 {targets.map((t) => {
                   const single = !isMultiSlot(t);
                   const isStay = t === 'frontStays' || t === 'rearStays';
@@ -93,7 +97,7 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
                       onClick={() => onEquip(p, t)}
                       title={`${slotLabel(t)}に装着`}
                     >
-                      {active ? '装着中' : targets.length > 1 || !single ? SHORT[t] ?? '装着' : '装着'}
+                      {active ? (targets.length > 1 ? `✓ ${SHORT[t] ?? '装着中'}` : '装着中') : targets.length > 1 || !single ? SHORT[t] ?? '装着' : '装着'}
                     </button>
                   );
                 })}

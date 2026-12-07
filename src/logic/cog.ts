@@ -1,5 +1,5 @@
 import type { MachineBuild, Part, PartCategory } from '../types';
-import { specValue } from './parts';
+import { sideRollers, specValue, TIER_HEIGHT_MM } from './parts';
 
 /**
  * 重心の位置（目安）。
@@ -95,15 +95,15 @@ export function centerOfGravity(build: MachineBuild, parts: Part[]): CenterOfGra
   put(s.battery, lay.batteryPosPct, lay.batteryHeightMm);
   s.frontStays.forEach((id, i) => put(id, stayF, 10 + i * 2));
   s.rearStays.forEach((id, i) => put(id, stayR, 10 + i * 2));
-  // ローラーは左右で2個。段が上がるほど高い位置
-  s.frontRollers.forEach((id, i) => {
-    put(id, stayF - 3, 8 + i * 12);
-    put(id, stayF - 3, 8 + i * 12);
-  });
-  s.rearRollers.forEach((id, i) => {
-    put(id, stayR + 3, 8 + i * 12);
-    put(id, stayR + 3, 8 + i * 12);
-  });
+  // ローラーは左右で2個。上段ほど高い位置
+  for (const { tier, id } of sideRollers(s, 'front')) {
+    put(id, stayF - 3, TIER_HEIGHT_MM[tier]);
+    put(id, stayF - 3, TIER_HEIGHT_MM[tier]);
+  }
+  for (const { tier, id } of sideRollers(s, 'rear')) {
+    put(id, stayR + 3, TIER_HEIGHT_MM[tier]);
+    put(id, stayR + 3, TIER_HEIGHT_MM[tier]);
+  }
   for (const id of s.others) {
     const p = byId.get(id);
     if (!p) continue;

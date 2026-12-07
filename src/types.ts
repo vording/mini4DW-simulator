@@ -120,15 +120,22 @@ export interface BuildSlots {
   /** 前後のステー。標準ステーの上にカーボン・FRPプレートを重ねるなど、複数付けられる */
   frontStays: ID[];
   rearStays: ID[];
-  /** 左右1組で1要素。段数ぶん並ぶ */
-  frontRollers: ID[];
-  rearRollers: ID[];
+  /** ローラー（左右1組で1つ）。段ごとに別のローラーを付けられる */
+  frontRollerUpper: ID | null;
+  frontRollerMiddle: ID | null;
+  frontRollerLower: ID | null;
+  rearRollerUpper: ID | null;
+  rearRollerMiddle: ID | null;
+  rearRollerLower: ID | null;
   /** マスダンパー・ブレーキ・ボディ・ベアリングなど */
   others: ID[];
 }
 
-export type SingleSlotKey = 'chassis' | 'motor' | 'gear' | 'tire' | 'battery';
-export type MultiSlotKey = 'frontStays' | 'rearStays' | 'frontRollers' | 'rearRollers' | 'others';
+export type RollerSide = 'front' | 'rear';
+export type RollerTier = 'Upper' | 'Middle' | 'Lower';
+export type RollerSlotKey = `${RollerSide}Roller${RollerTier}`;
+export type SingleSlotKey = 'chassis' | 'motor' | 'gear' | 'tire' | 'battery' | RollerSlotKey;
+export type MultiSlotKey = 'frontStays' | 'rearStays' | 'others';
 
 export interface DimensionOverrides {
   lengthMm: number | null;

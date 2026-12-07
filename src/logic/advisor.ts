@@ -3,7 +3,7 @@ import { computeBuildStats, toMachineSpec, type BuildStats } from './build';
 import { centerOfGravity, type CenterOfGravity } from './cog';
 import { courseOutRisk, jumpRisk, simulateLap, type LapResult, type Risk } from './course';
 import { checkMachine, summarize } from './regulation';
-import { equippedIds, specValue } from './parts';
+import { equippedIds, rollerIds, rollerKey, sideRollers, specValue } from './parts';
 import { fitIssue, swapChassis } from './compat';
 import type { RegulationSet } from '../types';
 
@@ -135,10 +135,14 @@ export function rankEffects(build: MachineBuild, parts: Part[], course: Course, 
       slots = { ...s, frontStays: [part.id], rearStays: [part.id] };
       action = '前後に交換';
     } else if (part.category === 'ローラー') {
-      const front = Math.max(1, s.frontRollers.length);
-      const rear = Math.max(1, s.rearRollers.length);
-      if (s.frontRollers.length > 0 && [...s.frontRollers, ...s.rearRollers].every((id) => id === part.id)) continue;
-      slots = { ...s, frontRollers: Array(front).fill(part.id), rearRollers: Array(rear).fill(part.id) };
+      // 今付いている段をすべてこのローラーにする（何も付いていない側は下段に付ける）
+      const all = [...rollerIds(s, 'front'), ...rollerIds(s, 'rear')];
+      if (all.length > 0 && all.every((id) => id === part.id)) continue;
+      slots = { ...s };
+      for (const side of ['front', 'rear'] as const) {
+        const tiers = sideRollers(s, side).map((r) => r.tier);
+        for (const t of tiers.length > 0 ? tiers : (['Lower'] as const)) slots[rollerKey(side, t)] = part.id;
+      }
       action = '全部交換';
     } else if (part.category === 'ボディ') {
       if (s.others.includes(part.id)) continue;

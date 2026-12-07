@@ -2,7 +2,7 @@ import type React from 'react';
 import type { BuildStats } from '../../logic/build';
 import { chassisLayout, type CenterOfGravity } from '../../logic/cog';
 import { chassisFamily, chassisShape } from '../../logic/chassisShape';
-import { specValue } from '../../logic/parts';
+import { rollerIds, specValue } from '../../logic/parts';
 import type { MachineBuild, Part } from '../../types';
 import type { SlotKey } from './PartShelf';
 
@@ -263,8 +263,8 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
         <circle cx={gearCX} cy={gearCY} r={5} className={get(s.gear) ? 'dg-gear' : 'dg-empty'} />
       </g>
 
-      {stay(s.frontStays, frontY, -1, s.frontRollers, 'frontStays', 'frontRollers')}
-      {stay(s.rearStays, rearY, 1, s.rearRollers, 'rearStays', 'rearRollers')}
+      {stay(s.frontStays, frontY, -1, rollerIds(s, 'front'), 'frontStays', 'frontRollerLower')}
+      {stay(s.rearStays, rearY, 1, rollerIds(s, 'rear'), 'rearStays', 'rearRollerLower')}
 
       {/* 全幅 */}
       {stats.dims.widthMm.value !== null && (

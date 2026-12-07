@@ -7,12 +7,14 @@ import type {
   Part,
   PartSpec,
   RegulationSet,
+  RollerSide,
+  RollerSlotKey,
   RpmMeasurement,
 } from '../types';
 import { NUMERIC_SPEC_KEYS, PART_CATEGORIES, PART_MATERIALS, SCHEMA_VERSION } from '../types';
 import { createDefaultData, defaultParts, defaultRegulationSet, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
 import { DEFAULT_COURSE, LEGACY_PRESET_NAMES, validCourse } from './course';
-import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec } from './parts';
+import { ROLLER_SLOTS, ROLLER_TIERS, SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, rollerKey, rollersFromList } from './parts';
 
 export const EXPORT_APP_ID = 'mini4wd-race-prep';
 
@@ -134,6 +136,21 @@ function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
     assert(id === undefined || isIdOrNull(id), `${w}.${k} が不正です`);
     return typeof id === 'string' && partIds.has(id) ? [id] : [];
   };
+  // ローラー：段ごとのスロット。旧データ（frontRollers: 下の段から順の配列）は段に振り分ける
+  const rollers = (side: RollerSide) => {
+    const legacy = `${side}Rollers`;
+    if (legacy in s) {
+      const list = arr(s[legacy], `${w}.${legacy}`);
+      assert(list.every(isStr), `${w}.${legacy} が不正です`);
+      return rollersFromList(side, (list as string[]).filter((id) => partIds.has(id))) as Pick<BuildSlots, RollerSlotKey>;
+    }
+    const out = {} as Pick<BuildSlots, RollerSlotKey>;
+    for (const t of ROLLER_TIERS) {
+      const k = rollerKey(side, t);
+      out[k] = s[k] === undefined ? null : single(k);
+    }
+    return out;
+  };
   const o = isObj(v.overrides) ? v.overrides : {};
   const ov = (k: string) => {
     assert(o[k] === undefined || isNumOrNull(o[k]), `${w} の実測値が不正です`);
@@ -152,8 +169,8 @@ function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
       // 旧データ（frontStay / rearStay の1枚だけ）は配列にする
       frontStays: 'frontStays' in s ? multi('frontStays') : legacyStay('frontStay'),
       rearStays: 'rearStays' in s ? multi('rearStays') : legacyStay('rearStay'),
-      frontRollers: multi('frontRollers'),
-      rearRollers: multi('rearRollers'),
+      ...rollers('front'),
+      ...rollers('rear'),
       others: multi('others'),
     },
     extraWeightG: v.extraWeightG,
@@ -287,8 +304,7 @@ export function migrateToBuiltinParts(d: Obj): AppData {
       battery: remap(b.slots.battery),
       frontStays: list(b.slots.frontStays),
       rearStays: list(b.slots.rearStays),
-      frontRollers: list(b.slots.frontRollers),
-      rearRollers: list(b.slots.rearRollers),
+      ...(Object.fromEntries(ROLLER_SLOTS.map((r) => [r.key, remap(b.slots[r.key])])) as Pick<BuildSlots, RollerSlotKey>),
       others: list(b.slots.others),
     },
   }));

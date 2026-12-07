@@ -1,5 +1,5 @@
 import type { MachineBuild, MachineSpec, Part } from '../types';
-import { equippedIds, specValue } from './parts';
+import { equippedIds, rollerIds, specValue } from './parts';
 import { buildFitIssues } from './compat';
 import { DEFAULT_ACCEL, simulateStraight, theoreticalTopSpeedKmh, type AccelParams, type AccelResult } from './accel';
 
@@ -174,7 +174,9 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
   const accel = accelParams ? simulateStraight(accelParams, ACCEL_DISTANCE_M) : null;
 
   // 安定性：基準 + シャーシ補正 + ブレーキ・マスダンパー・ボディなどの効果 + ローラーの段数
-  const extraTiers = Math.max(0, s.frontRollers.length - 1) + Math.max(0, s.rearRollers.length - 1);
+  const front = rollerIds(s, 'front');
+  const rear = rollerIds(s, 'rear');
+  const extraTiers = Math.max(0, front.length - 1) + Math.max(0, rear.length - 1);
   const stability = clamp100(
     STABILITY_BASE +
       (val(chassisPart, 'stabilityPt') ?? 0) +
@@ -183,7 +185,7 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
   );
 
   // コーナー：ローラーの摩擦（小さいほど良い）と径（大きいほど良い）、効果 pt、重さ
-  const rollerParts = [...s.frontRollers, ...s.rearRollers].map((id) => byId.get(id)).filter((p): p is Part => !!p);
+  const rollerParts = [...front, ...rear].map((id) => byId.get(id)).filter((p): p is Part => !!p);
   let corner: number | null = null;
   if (rollerParts.length > 0) {
     const avg = (key: string, fallback: number) =>
@@ -209,7 +211,7 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
     if (mount === null || diameters.length === 0 || diameters.some((d) => d === null)) return null;
     return mount + Math.max(...(diameters as number[]));
   };
-  const widths = [stayWidth(s.frontStays, s.frontRollers), stayWidth(s.rearStays, s.rearRollers)].filter(
+  const widths = [stayWidth(s.frontStays, front), stayWidth(s.rearStays, rear)].filter(
     (w): w is number => w !== null,
   );
   const autoWidth: Dim = widths.length > 0 ? { value: round1(Math.max(...widths)), source: 'auto' } : { value: null, source: 'unknown' };
@@ -227,7 +229,7 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
       heightMm: withOverride(fromChassis('heightMm'), build.overrides.heightMm),
       groundClearanceMm: withOverride(fromChassis('groundClearanceMm'), build.overrides.groundClearanceMm),
     },
-    rollerCount: (s.frontRollers.length + s.rearRollers.length) * 2,
+    rollerCount: (front.length + rear.length) * 2,
     tire: { diameterMm: diameter, widthMm: val(tire, 'widthMm') },
     fitIssues: buildFitIssues(build, parts),
     partList,

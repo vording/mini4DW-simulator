@@ -1188,8 +1188,8 @@ input[aria-invalid='true'] {
   gap: 12px;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    'stats'
     'diagram'
+    'stats'
     'lap'
     'risk'
     'slots'
@@ -1222,9 +1222,10 @@ input[aria-invalid='true'] {
   .dash {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas:
+      'diagram diagram'
       'stats   stats'
-      'diagram accel'
-      'lap     risk'
+      'accel   lap'
+      'risk    risk'
       'slots   slots'
       'rank    rank'
       'gear    check'
@@ -1237,9 +1238,10 @@ input[aria-invalid='true'] {
   .dash {
     grid-template-columns: minmax(250px, 290px) repeat(2, minmax(0, 1fr));
     grid-template-areas:
+      'shelf diagram diagram'
       'shelf stats   stats'
-      'shelf diagram accel'
-      'shelf lap     risk'
+      'shelf accel   lap'
+      'shelf risk    risk'
       'shelf slots   slots'
       'shelf rank    rank'
       'shelf gear    check'
@@ -1257,9 +1259,10 @@ input[aria-invalid='true'] {
   .dash {
     grid-template-columns: minmax(250px, 290px) repeat(3, minmax(0, 1fr));
     grid-template-areas:
+      'shelf diagram diagram diagram'
       'shelf stats   stats   stats'
-      'shelf diagram accel   lap'
-      'shelf slots   slots   risk'
+      'shelf accel   lap     risk'
+      'shelf slots   slots   slots'
       'shelf rank    rank    gear'
       'shelf radar   weight  check'
       'shelf cost    cost    check';
@@ -2879,3 +2882,159 @@ input[aria-invalid='true'] {
 .shelf-note { font-size: 0.7rem; color: var(--c-warn); margin-top: 2px; }
 .lap-sub { margin: 2px 0 6px; font-size: 0.78rem; color: var(--c-muted); }
 .reg-desc { margin: 0 0 8px; font-size: 0.75rem; color: var(--c-muted); line-height: 1.5; }
+
+/* 立体図（横から見て回る） */
+.diagram-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.m3d {
+  display: grid;
+  gap: 8px;
+}
+.m3d-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: min(50vh, 460px);
+  min-height: 200px;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 70%, rgba(var(--accent-rgb), 0.1), transparent 70%);
+}
+.m3d-stage:active {
+  cursor: grabbing;
+}
+.m3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--c-cyan-2);
+}
+.m3d-readout {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.m3d-readout--left {
+  left: 8px;
+  top: 6px;
+  flex-direction: column;
+  font-size: 0.82rem;
+  color: var(--c-muted);
+}
+.m3d-readout--left .is-ng {
+  color: var(--c-red, #ef4444);
+  font-weight: 700;
+}
+.m3d-readout--right {
+  right: 10px;
+  bottom: 6px;
+  align-items: baseline;
+}
+.m3d-speed {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+.m3d-readout small {
+  margin-left: 2px;
+  font-size: 0.75rem;
+  color: var(--c-muted);
+}
+.m3d-tip {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background: rgba(var(--line-rgb), 0.25);
+  pointer-events: none;
+}
+.m3d-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.m3d-controls .seg {
+  display: flex;
+  gap: 4px;
+}
+.m3d-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+.m3d-hint {
+  font-size: 0.78rem;
+  color: var(--c-muted);
+}
+
+/* ローラーの段 */
+.slot-main--static {
+  cursor: default;
+}
+.slot-sub--tier.is-active {
+  outline: 1px solid var(--c-cyan-2);
+  border-radius: 6px;
+}
+.slot-tier {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.slot-tier-label {
+  flex: none;
+  min-width: 2.6em;
+  font-size: 0.78rem;
+  color: var(--c-muted);
+}
+.slot-sub--tier.is-empty .slot-part {
+  color: var(--c-muted);
+}
+
+.m3d-check {
+  white-space: nowrap;
+}
+.m3d-check input {
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0;
+  flex: none;
+}
+.shelf-actions--grid {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 4px;
+}
+.shelf-actions--grid .btn {
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+/* ローラーは前後×上中下の6つのボタンを名前の下に並べる */
+.shelf-item:has(.shelf-actions--grid) {
+  flex-wrap: wrap;
+}
+.shelf-item .shelf-actions--grid {
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}

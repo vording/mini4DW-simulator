@@ -1,4 +1,4 @@
-import type { BuildSlots, MultiSlotKey, Part, PartCategory, PartSpec, SingleSlotKey, SpecKind } from '../types';
+import type { BuildSlots, MultiSlotKey, Part, PartCategory, PartSpec, RollerSide, RollerSlotKey, RollerTier, SingleSlotKey, SpecKind } from '../types';
 
 export const SPEC_KIND_BY_CATEGORY: Record<PartCategory, SpecKind> = {
   シャーシ: 'chassis',
@@ -164,11 +164,45 @@ export const SINGLE_SLOTS: { key: SingleSlotKey; label: string; category: PartCa
   { key: 'battery', label: '電池', category: '電池' },
 ];
 
+// ---------- ローラー（段ごとのスロット） ----------
+/** 表示順（上から） */
+export const ROLLER_TIERS: RollerTier[] = ['Upper', 'Middle', 'Lower'];
+export const TIER_LABEL: Record<RollerTier, string> = { Upper: '上段', Middle: '中段', Lower: '下段' };
+export const SIDE_LABEL: Record<RollerSide, string> = { front: 'フロント', rear: 'リヤ' };
+/** ローラーの中心の高さ(mm)の目安 */
+export const TIER_HEIGHT_MM: Record<RollerTier, number> = { Lower: 8, Middle: 20, Upper: 32 };
+
+export const rollerKey = (side: RollerSide, tier: RollerTier): RollerSlotKey => `${side}Roller${tier}`;
+
+export const ROLLER_SLOTS: { key: RollerSlotKey; side: RollerSide; tier: RollerTier; label: string }[] = (['front', 'rear'] as const).flatMap(
+  (side) => ROLLER_TIERS.map((tier) => ({ key: rollerKey(side, tier), side, tier, label: `${SIDE_LABEL[side]}ローラー ${TIER_LABEL[tier]}` })),
+);
+
+export function isRollerSlot(key: string): key is RollerSlotKey {
+  return ROLLER_SLOTS.some((r) => r.key === key);
+}
+
+/** 片側に付いているローラー（下段から順） */
+export function sideRollers(slots: BuildSlots, side: RollerSide): { tier: RollerTier; id: string }[] {
+  return (['Lower', 'Middle', 'Upper'] as const)
+    .map((tier) => ({ tier, id: slots[rollerKey(side, tier)] }))
+    .filter((r): r is { tier: RollerTier; id: string } => r.id !== null);
+}
+export const rollerIds = (slots: BuildSlots, side: RollerSide): string[] => sideRollers(slots, side).map((r) => r.id);
+
+/** 旧形式（下の段から順に並んだ配列）を段ごとのスロットにする。1段 = 下段、2段 = 下段・上段、3段 = 下・中・上 */
+export function rollersFromList(side: RollerSide, ids: (string | null)[]): Partial<BuildSlots> {
+  const list = ids.filter((x): x is string => !!x).slice(0, 3);
+  const tiers: RollerTier[] = list.length === 3 ? ['Lower', 'Middle', 'Upper'] : ['Lower', 'Upper'];
+  const out: Partial<Record<RollerSlotKey, string | null>> = {};
+  for (const t of ROLLER_TIERS) out[rollerKey(side, t)] = null;
+  list.forEach((id, i) => (out[rollerKey(side, tiers[i])] = id));
+  return out;
+}
+
 export const MULTI_SLOTS: { key: MultiSlotKey; label: string }[] = [
   { key: 'frontStays', label: 'フロントステー' },
   { key: 'rearStays', label: 'リヤステー' },
-  { key: 'frontRollers', label: 'フロントローラー' },
-  { key: 'rearRollers', label: 'リヤローラー' },
   { key: 'others', label: 'その他のパーツ' },
 ];
 
@@ -178,7 +212,7 @@ export function slotsForCategory(category: PartCategory): (SingleSlotKey | Multi
     case 'ステー':
       return ['frontStays', 'rearStays'];
     case 'ローラー':
-      return ['frontRollers', 'rearRollers'];
+      return ROLLER_SLOTS.map((r) => r.key);
     default: {
       const single = SINGLE_SLOTS.find((s) => s.category === category);
       return single ? [single.key] : ['others'];
@@ -187,7 +221,7 @@ export function slotsForCategory(category: PartCategory): (SingleSlotKey | Multi
 }
 
 export function slotLabel(key: SingleSlotKey | MultiSlotKey): string {
-  return (SINGLE_SLOTS.find((s) => s.key === key) ?? MULTI_SLOTS.find((s) => s.key === key))!.label;
+  return (SINGLE_SLOTS.find((s) => s.key === key) ?? ROLLER_SLOTS.find((s) => s.key === key) ?? MULTI_SLOTS.find((s) => s.key === key))!.label;
 }
 
 /** 装着しているパーツIDの一覧（重複あり） */
@@ -199,8 +233,10 @@ export function equippedIds(slots: BuildSlots): string[] {
   }
   ids.push(...slots.frontStays, ...slots.rearStays);
   // ローラーは左右1組なので2個ずつ
-  for (const id of slots.frontRollers) ids.push(id, id);
-  for (const id of slots.rearRollers) ids.push(id, id);
+  for (const r of ROLLER_SLOTS) {
+    const id = slots[r.key];
+    if (id) ids.push(id, id);
+  }
   ids.push(...slots.others);
   return ids;
 }
@@ -211,8 +247,7 @@ export function removePartFromSlots(slots: BuildSlots, partId: string): BuildSlo
   for (const s of SINGLE_SLOTS) if (next[s.key] === partId) next[s.key] = null;
   next.frontStays = slots.frontStays.filter((id) => id !== partId);
   next.rearStays = slots.rearStays.filter((id) => id !== partId);
-  next.frontRollers = slots.frontRollers.filter((id) => id !== partId);
-  next.rearRollers = slots.rearRollers.filter((id) => id !== partId);
+  for (const r of ROLLER_SLOTS) if (next[r.key] === partId) next[r.key] = null;
   next.others = slots.others.filter((id) => id !== partId);
   return next;
 }
@@ -226,25 +261,27 @@ export function emptySlots(): BuildSlots {
     battery: null,
     frontStays: [],
     rearStays: [],
-    frontRollers: [],
-    rearRollers: [],
+    frontRollerUpper: null,
+    frontRollerMiddle: null,
+    frontRollerLower: null,
+    rearRollerUpper: null,
+    rearRollerMiddle: null,
+    rearRollerLower: null,
     others: [],
   };
 }
 
-export const MAX_ROLLER_TIERS = 3;
 /** ステーを重ねられる枚数 */
 export const MAX_STAY_STACK = 3;
 
 export function isMultiSlot(key: SingleSlotKey | MultiSlotKey): key is MultiSlotKey {
-  return key === 'frontStays' || key === 'rearStays' || key === 'frontRollers' || key === 'rearRollers' || key === 'others';
+  return key === 'frontStays' || key === 'rearStays' || key === 'others';
 }
 
-/** パーツを装着する。単体スロットは置き換え、ステー・ローラー・その他は追加（ステー・ローラーは上限まで） */
+/** パーツを装着する。単体スロット（ローラーの各段も）は置き換え、ステー・その他は追加（ステーは上限まで） */
 export function equipPart(slots: BuildSlots, key: SingleSlotKey | MultiSlotKey, partId: string): BuildSlots {
   if (!isMultiSlot(key)) return { ...slots, [key]: partId };
   const list = slots[key];
-  if ((key === 'frontRollers' || key === 'rearRollers') && list.length >= MAX_ROLLER_TIERS) return slots;
   // 同じステーを同じ側に2枚重ねることはしない
   if ((key === 'frontStays' || key === 'rearStays') && (list.length >= MAX_STAY_STACK || list.includes(partId))) return slots;
   return { ...slots, [key]: [...list, partId] };

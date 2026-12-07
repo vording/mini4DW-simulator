@@ -21,7 +21,7 @@ import { newId } from '../../logic/id';
 import {
   equipPart,
   isMultiSlot,
-  MAX_ROLLER_TIERS, MAX_STAY_STACK,
+  MAX_STAY_STACK, ROLLER_TIERS, SIDE_LABEL, TIER_LABEL, rollerKey, rollerIds,
   MULTI_SLOTS,
   SINGLE_SLOTS,
   slotLabel,
@@ -30,10 +30,14 @@ import {
 import type { DimensionOverrides, MachineBuild, Part, PartCategory } from '../../types';
 import { PartShelf, type SlotKey } from './PartShelf';
 import { MachineDiagram } from './MachineDiagram';
+import { Machine3D } from './Machine3D';
 import { StatTile } from './StatTile';
 import { AccelChart } from './AccelChart';
 import { RadarChart } from './RadarChart';
 import { DonutChart } from './DonutChart';
+
+/** 図の見せ方（立体・上から）を覚えておくキー */
+const DIAGRAM_VIEW_KEY = 'mini4wd-app/diagramView';
 
 const OFFICIAL_NOTICE = '初期値はタミヤの公認競技会規則を参考にしています。規則は改定されることがあるので、大会の前に最新の規則を確認してください。';
 
@@ -45,8 +49,12 @@ const SLOT_CATEGORY: Record<SlotKey, PartCategory | 'all'> = {
   battery: '電池',
   frontStays: 'ステー',
   rearStays: 'ステー',
-  frontRollers: 'ローラー',
-  rearRollers: 'ローラー',
+  frontRollerUpper: 'ローラー',
+  frontRollerMiddle: 'ローラー',
+  frontRollerLower: 'ローラー',
+  rearRollerUpper: 'ローラー',
+  rearRollerMiddle: 'ローラー',
+  rearRollerLower: 'ローラー',
   others: 'all',
 };
 
@@ -131,16 +139,43 @@ function SlotList({
           </li>
         );
       })}
+      {(['front', 'rear'] as const).map((side) => {
+        const count = rollerIds(build.slots, side).length;
+        return (
+          <li key={side} className={`slot slot--multi${count ? '' : ' is-empty'}`}>
+            <div className="slot-main slot-main--static">
+              <span className="slot-label">
+                {SIDE_LABEL[side]}ローラー（{count}段・{count * 2}個）
+              </span>
+            </div>
+            {ROLLER_TIERS.map((tier) => {
+              const key = rollerKey(side, tier);
+              const p = byId.get(build.slots[key] ?? '');
+              return (
+                <div key={key} className={`slot-sub slot-sub--tier${activeSlot === key ? ' is-active' : ''}${p ? '' : ' is-empty'}`}>
+                  <button type="button" className="slot-tier" onClick={() => onSelect(key)}>
+                    <span className="slot-tier-label">{TIER_LABEL[tier]}</span>
+                    <span className="slot-part">{p ? p.name : tier === 'Middle' ? 'なし（普通は使わない）' : 'なし — タップして選ぶ'}</span>
+                  </button>
+                  {p && (
+                    <button type="button" className="icon-btn slot-remove" aria-label={`${SIDE_LABEL[side]}${TIER_LABEL[tier]}のローラーを外す`} onClick={() => onRemove(key)}>
+                      <Icon name="close" size="1.1em" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </li>
+        );
+      })}
       {MULTI_SLOTS.map((s) => {
         const ids = build.slots[s.key];
-        const isRoller = s.key === 'frontRollers' || s.key === 'rearRollers';
         const isStay = s.key === 'frontStays' || s.key === 'rearStays';
         return (
           <li key={s.key} className={`slot slot--multi${activeSlot === s.key ? ' is-active' : ''}${ids.length ? '' : ' is-empty'}`}>
             <button type="button" className="slot-main" onClick={() => onSelect(s.key)}>
               <span className="slot-label">
                 {s.label}
-                {isRoller && `（${ids.length}/${MAX_ROLLER_TIERS}段・${ids.length * 2}個）`}
                 {isStay && ids.length > 0 && `（${ids.length}/${MAX_STAY_STACK}枚）`}
               </span>
               {ids.length === 0 && <span className="slot-part">なし — タップして追加</span>}
@@ -150,7 +185,7 @@ function SlotList({
               return (
                 <div key={`${id}-${i}`} className="slot-sub">
                   <span className="slot-part">
-                    {isRoller ? `${i + 1}段目：` : isStay && ids.length > 1 ? `${i + 1}枚目：` : ''}
+                    {isStay && ids.length > 1 ? `${i + 1}枚目：` : ''}
                     {p?.name ?? '（削除されたパーツ）'}
                   </span>
                   <button type="button" className="icon-btn slot-remove" aria-label={`${p?.name ?? 'パーツ'}を外す`} onClick={() => onRemove(s.key, i)}>
@@ -251,6 +286,15 @@ export function BuildScreen() {
     if (!isMultiSlot(slot)) setSheetSlot(null);
   };
   const onRemove = (slot: SlotKey, index?: number) => setBuild((b) => ({ ...b, slots: unequip(b.slots, slot, index) }));
+  const [diagramView, setDiagramView] = useState<'3d' | 'top'>(() => (localStorage.getItem(DIAGRAM_VIEW_KEY) === 'top' ? 'top' : '3d'));
+  const changeDiagramView = (v: '3d' | 'top') => {
+    setDiagramView(v);
+    try {
+      localStorage.setItem(DIAGRAM_VIEW_KEY, v);
+    } catch {
+      // 保存できなくても表示は切り替える
+    }
+  };
   const selectSlot = (slot: SlotKey) => {
     setActiveSlot(slot);
     if (isDesktop) setShelfCategory(SLOT_CATEGORY[slot]);
@@ -381,18 +425,42 @@ export function BuildScreen() {
               </select>
             }
           >
-            <Hub stats={stats}>
-              <MachineDiagram
+            <div className="seg diagram-tabs" role="tablist" aria-label="図の見せ方">
+              {(
+                [
+                  ['3d', '立体（回転）'],
+                  ['top', '上から'],
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} type="button" role="tab" aria-selected={diagramView === k} className={`chip chip--sm${diagramView === k ? ' is-active' : ''}`} onClick={() => changeDiagramView(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {diagramView === '3d' ? (
+              <Machine3D
                 build={build}
                 parts={data.parts}
                 stats={stats}
                 maxWidthMm={regSet.limits.widthMm.max}
-                maxLengthMm={regSet.limits.lengthMm.max}
                 onSlotClick={selectSlot}
                 activeSlot={activeSlot}
                 cog={evaluation.cog}
               />
-            </Hub>
+            ) : (
+              <Hub stats={stats}>
+                <MachineDiagram
+                  build={build}
+                  parts={data.parts}
+                  stats={stats}
+                  maxWidthMm={regSet.limits.widthMm.max}
+                  maxLengthMm={regSet.limits.lengthMm.max}
+                  onSlotClick={selectSlot}
+                  activeSlot={activeSlot}
+                  cog={evaluation.cog}
+                />
+              </Hub>
+            )}
             <ChassisCaption chassis={data.parts.find((p) => p.id === build.slots.chassis)} />
           </Panel>
           <Panel title="装着パーツ" className="dash-slots">

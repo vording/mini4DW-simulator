@@ -79,7 +79,7 @@ describe('レギュレーション連携', () => {
 
 describe('parts helpers', () => {
   it('slotsForCategory', () => {
-    expect(slotsForCategory('ローラー')).toEqual(['frontRollers', 'rearRollers']);
+    expect(slotsForCategory('ローラー')).toEqual(['frontRollerUpper', 'frontRollerMiddle', 'frontRollerLower', 'rearRollerUpper', 'rearRollerMiddle', 'rearRollerLower']);
     expect(slotsForCategory('モーター')).toEqual(['motor']);
     expect(slotsForCategory('マスダンパー')).toEqual(['others']);
   });
@@ -98,11 +98,23 @@ describe('equipPart / unequip', () => {
     expect(s.motor).toBe('x');
     expect(base.slots.motor).not.toBe('x'); // 元は変更しない
   });
-  it('ローラーは最大3段まで追加', async () => {
-    const { equipPart, MAX_ROLLER_TIERS } = await import('../parts');
-    let s = base.slots;
-    for (let i = 0; i < 5; i++) s = equipPart(s, 'frontRollers', 'r');
-    expect(s.frontRollers).toHaveLength(MAX_ROLLER_TIERS);
+  it('ローラーは段ごとに別のものを付けられる（同じ段は置き換え）', async () => {
+    const { equipPart, rollerIds } = await import('../parts');
+    const big = byName('19mmアルミベアリングローラー').id;
+    const small = byName('13mmベアリングローラー').id;
+    let s = equipPart(base.slots, 'frontRollerLower', big);
+    s = equipPart(s, 'frontRollerUpper', small);
+    expect(rollerIds(s, 'front')).toEqual([big, small]); // 下段から
+    s = equipPart(s, 'frontRollerUpper', big);
+    expect(rollerIds(s, 'front')).toEqual([big, big]);
+    const st = computeBuildStats({ ...base, slots: equipPart(equipPart(base.slots, 'frontRollerLower', big), 'frontRollerUpper', small) }, data.parts);
+    expect(st.rollerCount).toBe(6);
+  });
+  it('旧形式のローラー配列は下段・上段に振り分ける', async () => {
+    const { rollersFromList } = await import('../parts');
+    expect(rollersFromList('rear', ['a'])).toEqual({ rearRollerUpper: null, rearRollerMiddle: null, rearRollerLower: 'a' });
+    expect(rollersFromList('rear', ['a', 'b'])).toEqual({ rearRollerUpper: 'b', rearRollerMiddle: null, rearRollerLower: 'a' });
+    expect(rollersFromList('rear', ['a', 'b', 'c'])).toEqual({ rearRollerUpper: 'c', rearRollerMiddle: 'b', rearRollerLower: 'a' });
   });
   it('ステーは前後それぞれ重ねて付けられる（同じものは重ねない・最大3枚）', async () => {
     const { equipPart, MAX_STAY_STACK } = await import('../parts');
@@ -122,8 +134,9 @@ describe('equipPart / unequip', () => {
   });
   it('unequip は指定位置を外す', async () => {
     const { unequip, equippedCount } = await import('../parts');
-    const s = unequip(tuned.slots, 'rearRollers', 0);
-    expect(s.rearRollers).toHaveLength(1);
+    const s = unequip(tuned.slots, 'rearRollerUpper');
+    expect(s.rearRollerUpper).toBeNull();
+    expect(s.rearRollerLower).toBe(roller19.id);
     expect(unequip(tuned.slots, 'motor').motor).toBeNull();
     expect(equippedCount(tuned.slots, roller19.id)).toBe(6);
   });
@@ -164,10 +177,10 @@ describe('パーツの効果', () => {
   });
   it('ベアリングローラーはプラローラーよりコーナーが良い', () => {
     const r = byName('13mmベアリングローラー').id;
-    expect(stats({ frontRollers: [r], rearRollers: [r] }).corner!).toBeGreaterThan(ref.corner!);
+    expect(stats({ frontRollerLower: r, rearRollerLower: r }).corner!).toBeGreaterThan(ref.corner!);
   });
   it('ローラーがなければコーナーは null', () => {
-    expect(stats({ frontRollers: [], rearRollers: [] }).corner).toBeNull();
+    expect(stats({ frontRollerLower: null, rearRollerLower: null }).corner).toBeNull();
   });
   it('ローフリクションタイヤは転がり抵抗が小さく、グリップも小さい', () => {
     const s = stats({ tire: byName('ローハイトタイヤ（ローフリクション）').id });

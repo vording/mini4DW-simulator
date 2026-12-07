@@ -1,7 +1,7 @@
 import type { AppData, MachineBuild, Part, PartCategory, PartMaterial, PartSpec, RegulationSet } from '../types';
 import { SCHEMA_VERSION } from '../types';
 import { newId } from '../logic/id';
-import { emptySlots } from '../logic/parts';
+import { emptySlots, rollersFromList } from '../logic/parts';
 import { DEFAULT_COURSE } from '../logic/course';
 
 const NOW = () => new Date().toISOString();
@@ -323,6 +323,7 @@ export function sampleBuilds(parts: Part[]): [MachineBuild, MachineBuild] {
   const list = (...names: string[]) => names.map(id).filter((x): x is string => x !== null);
   const base = emptyBuild('サンプル：ノーマル');
   base.slots = {
+    ...emptySlots(),
     chassis: id('ARシャーシ'),
     motor: id('トルクチューン2モーター'),
     gear: id('標準ギヤ（4.2:1）'),
@@ -330,8 +331,8 @@ export function sampleBuilds(parts: Part[]): [MachineBuild, MachineBuild] {
     battery: id('アルカリ電池（2本）'),
     frontStays: list('標準フロントステー'),
     rearStays: list('標準リヤステー'),
-    frontRollers: list('13mmプラローラー'),
-    rearRollers: list('13mmプラローラー'),
+    ...rollersFromList('front', list('13mmプラローラー')),
+    ...rollersFromList('rear', list('13mmプラローラー')),
     others: list('標準ボディ'),
   };
   base.extraWeightG = 5;
@@ -347,8 +348,9 @@ export function sampleBuilds(parts: Part[]): [MachineBuild, MachineBuild] {
       // 標準ステーの上に FRP を重ねる（よくある補強）
       frontStays: list('標準フロントステー', 'FRPワイドステー'),
       rearStays: list('標準リヤステー', 'FRPワイドステー'),
-      frontRollers: list('19mmアルミベアリングローラー'),
-      rearRollers: list('19mmアルミベアリングローラー', '19mmアルミベアリングローラー'),
+      frontRollerLower: id('19mmアルミベアリングローラー'),
+      rearRollerLower: id('19mmアルミベアリングローラー'),
+      rearRollerUpper: id('19mmアルミベアリングローラー'),
       others: list('クリヤーボディ（ポリカ）', '丸穴ボールベアリング（4個）', 'マスダンパー（ライト・5g）', 'ブレーキスポンジ（1mm）'),
     },
   };
