@@ -253,9 +253,11 @@ export function migrateToBuiltinParts(d: Obj): AppData {
   const parts = defaults.map((def) => {
     const kept = old.parts.find((p) => p.builtin && p.name === def.name && p.category === def.category && p.spec.kind === def.spec.kind);
     if (!kept) return def;
+    // 単価・重量が未入力なら初期値で補う
+    const filled = { ...kept, unitPrice: kept.unitPrice ?? def.unitPrice, weightG: kept.weightG ?? def.weightG };
     const spec = { ...kept.spec } as Record<string, unknown>;
     for (const [k, v] of Object.entries(def.spec)) if (spec[k] === null || spec[k] === undefined) spec[k] = v;
-    return { ...kept, spec: spec as unknown as Part['spec'] };
+    return { ...filled, spec: spec as unknown as Part['spec'] };
   });
   const byName = new Map(parts.map((p) => [p.name, p.id]));
   const keptIds = new Set(parts.map((p) => p.id));

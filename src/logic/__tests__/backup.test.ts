@@ -97,6 +97,16 @@ describe('export / import', () => {
     expect(r.ok && r.data.regulationSets[0].allowedMotors).toContain('マッハダッシュPROモーター');
     expect(r.ok && r.data.regulationSets[0].allowedMotors).not.toContain('ノーマルモーター');
   });
+  it('単価が未入力の汎用パーツは初期値の単価で補う', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    for (const p of d.parts) p.unitPrice = null;
+    const r = validateAppData(d);
+    expect(r.ok && r.data.parts.every((p) => p.unitPrice !== null)).toBe(true);
+    expect(r.ok && r.data.parts.find((p) => p.name === 'ハイパーダッシュ3モーター')!.unitPrice).toBe(506);
+  });
+  it('すべての汎用パーツに単価が入っている', () => {
+    expect(createDefaultData().parts.filter((p) => p.unitPrice === null).map((p) => p.name)).toEqual([]);
+  });
   it('汎用パーツの編集内容は残る', () => {
     const d = sample();
     d.parts[1].unitPrice = 1234;
