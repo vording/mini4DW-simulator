@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { filterParts, type OwnedFilter } from '../../logic/inventory';
+import { filterParts } from '../../logic/inventory';
 import { usePaged } from '../../components/usePaged';
 import { equippedCount, slotLabel, slotsForCategory, specSummary } from '../../logic/parts';
 import { PART_CATEGORIES, type BuildSlots, type MultiSlotKey, type Part, type PartCategory, type SingleSlotKey } from '../../types';
@@ -25,17 +25,16 @@ const SHORT: Partial<Record<SlotKey, string>> = {
 };
 
 export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCategoryChange }: Props) {
-  const [owned, setOwned] = useState<OwnedFilter>('all');
   const [query, setQuery] = useState('');
 
-  // 装着中・持ってるパーツを先に並べる（それ以外は元の順）
-  const rank = (p: Part) => (equippedCount(slots, p.id) > 0 ? 0 : p.ownedQty > 0 ? 1 : 2);
-  const visible = filterParts(parts, { category, owned, query })
+  // 装着中のパーツを先に並べる（それ以外は元の順）
+  const rank = (p: Part) => (equippedCount(slots, p.id) > 0 ? 0 : 1);
+  const visible = filterParts(parts, { category, query })
     .filter((p) => !targetSlot || slotsForCategory(p.category).includes(targetSlot))
     .map((p, i) => ({ p, i }))
     .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i)
     .map((x) => x.p);
-  const paged = usePaged(visible, `${category}|${owned}|${query}|${targetSlot ?? ''}`, 50);
+  const paged = usePaged(visible, `${category}|${query}|${targetSlot ?? ''}`, 50);
 
   return (
     <div className="shelf">
@@ -47,26 +46,6 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <div className="segmented segmented--sm" role="radiogroup" aria-label="所持で絞り込み">
-        {(
-          [
-            ['all', 'すべて'],
-            ['owned', '持ってる'],
-            ['notOwned', '持ってない'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={owned === id}
-            className={`segment${owned === id ? ' is-active' : ''}`}
-            onClick={() => setOwned(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       {!targetSlot && (
         <div className="chips chips--wrap-sm" role="radiogroup" aria-label="カテゴリ">
           {(['all', ...PART_CATEGORIES] as const).map((c) => (

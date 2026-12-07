@@ -2,6 +2,7 @@ import type { AppData, MachineBuild, Part, PartCategory, PartMaterial, PartSpec,
 import { SCHEMA_VERSION } from '../types';
 import { newId } from '../logic/id';
 import { emptySlots } from '../logic/parts';
+import { DEFAULT_COURSE } from '../logic/course';
 
 const NOW = () => new Date().toISOString();
 
@@ -20,7 +21,6 @@ function p(
     name,
     category,
     material,
-    ownedQty: 0,
     unitPrice: null,
     weightG,
     spec,
@@ -31,6 +31,10 @@ function p(
   };
 }
 
+const REAR = 95;
+const MID = 50;
+const FRONT = 5;
+
 const chassis = (
   name: string,
   weightG: number,
@@ -38,8 +42,17 @@ const chassis = (
   heightMm: number,
   efficiencyPct: number,
   stabilityPt: number,
+  motorPosPct: number,
   memo: string,
-) => p(name, 'シャーシ', weightG, { kind: 'chassis', lengthMm, heightMm, groundClearanceMm: 2, efficiencyPct, stabilityPt }, 'プラ', `${memo}。${MEMO}`);
+) =>
+  p(
+    name,
+    'シャーシ',
+    weightG,
+    { kind: 'chassis', lengthMm, heightMm, groundClearanceMm: 2, efficiencyPct, stabilityPt, motorPosPct },
+    'プラ',
+    `${memo}。${MEMO}`,
+  );
 
 const motor = (name: string, rpm: number, stallTorqueMNm: number, memo: string) =>
   p(name, 'モーター', 17, { kind: 'motor', rpm, stallTorqueMNm }, '', `${memo}。回転数は電圧3Vでの無負荷の目安。回転数タブで実測すると正確になります`);
@@ -56,19 +69,18 @@ const effect = (name: string, category: PartCategory, weightG: number, stability
 /**
  * アプリ同梱の汎用パーツ（目安データ）。
  * 重量・回転数・トルク・効果（安定性・コーナー・効率など）はいずれも目安の値で、実物とは異なる。
- * 全パーツ「持ってない」（所持数 0）で始まる。
  */
 export function defaultParts(): Part[] {
-  return [
+  const list = [
     // シャーシ：重量はシャフト・ターミナル・ギヤ込みの目安
-    chassis('スーパーIIシャーシ', 34, 155, 42, 68, 0, 'リヤモーター。軽くて扱いやすい定番'),
-    chassis('スーパーXXシャーシ', 37, 160, 42, 68, 2, 'リヤモーター。ホイールベースが長め'),
-    chassis('スーパーTZ-Xシャーシ', 32, 155, 40, 67, -2, 'リヤモーター。軽量・低重心だが剛性は低め'),
-    chassis('ARシャーシ', 35, 158, 42, 70, 2, 'リヤモーター。剛性が高く駆動効率が良い'),
-    chassis('VZシャーシ', 31, 155, 40, 70, 1, 'リヤモーター。AR系をさらに軽量化'),
-    chassis('FM-Aシャーシ', 35, 158, 42, 70, 4, 'フロントモーター。前寄りの重心で着地が安定'),
-    chassis('MSシャーシ', 39, 160, 42, 72, 6, 'ミッドシップ（両軸モーター）。重心が中央で安定'),
-    chassis('MAシャーシ', 38, 160, 42, 73, 6, 'ミッドシップ（両軸モーター）。駆動効率が高い'),
+    chassis('スーパーIIシャーシ', 34, 155, 42, 68, 0, REAR, 'リヤモーター。軽くて扱いやすい定番'),
+    chassis('スーパーXXシャーシ', 37, 160, 42, 68, 2, REAR, 'リヤモーター。ホイールベースが長め'),
+    chassis('スーパーTZ-Xシャーシ', 32, 155, 40, 67, -2, REAR, 'リヤモーター。軽量・低重心だが剛性は低め'),
+    chassis('ARシャーシ', 35, 158, 42, 70, 2, REAR, 'リヤモーター。剛性が高く駆動効率が良い'),
+    chassis('VZシャーシ', 31, 155, 40, 70, 1, REAR, 'リヤモーター。AR系をさらに軽量化'),
+    chassis('FM-Aシャーシ', 35, 158, 42, 70, 4, FRONT, 'フロントモーター。前寄りの重心で着地が安定'),
+    chassis('MSシャーシ', 39, 160, 42, 72, 6, MID, 'ミッドシップ（両軸モーター）。重心が中央で安定'),
+    chassis('MAシャーシ', 38, 160, 42, 73, 6, MID, 'ミッドシップ（両軸モーター）。駆動効率が高い'),
 
     // モーター
     motor('ノーマルモーター', 15000, 3.6, 'キット付属'),
@@ -147,7 +159,76 @@ export function defaultParts(): Part[] {
     effect('スタビポール（ゴムリング付）', 'その他', 1.5, 4, -2, 'プラ', 'コースアウト防止。壁に当たると減速'),
     effect('フロントアンダーガード', 'その他', 2, 2, 0, 'プラ', '着地時の引っかかり防止'),
   ];
+  for (const part of list) part.unitPrice = PRICES[part.name] ?? null;
+  return list;
 }
+
+/** 目安の価格（円・税込）。ローラーは1個あたり */
+const PRICES: Record<string, number> = {
+  スーパーIIシャーシ: 660,
+  スーパーXXシャーシ: 660,
+  'スーパーTZ-Xシャーシ': 660,
+  ARシャーシ: 770,
+  VZシャーシ: 880,
+  'FM-Aシャーシ': 880,
+  MSシャーシ: 1100,
+  MAシャーシ: 990,
+  ノーマルモーター: 330,
+  トルクチューン2モーター: 506,
+  レブチューン2モーター: 506,
+  アトミックチューン2モーター: 506,
+  ライトダッシュモーター: 550,
+  ハイパーダッシュ3モーター: 550,
+  パワーダッシュモーター: 605,
+  スプリントダッシュモーター: 605,
+  '超速ギヤ（3.5:1）': 330,
+  'ハイスピードEXギヤ（3.7:1）': 330,
+  'ハイスピードギヤ（4:1）': 330,
+  '標準ギヤ（4.2:1）': 220,
+  'パワーギヤ（5:1）': 330,
+  '大径ローハイトタイヤ（ハード）': 660,
+  大径ローフリクションタイヤ: 660,
+  'ローハイトタイヤ（ハード）': 550,
+  'ローハイトタイヤ（スーパーハード）': 550,
+  'ローハイトタイヤ（ソフト）': 550,
+  'ローハイトタイヤ（ローフリクション）': 550,
+  小径ナロータイヤ: 550,
+  中空ゴム小径タイヤ: 495,
+  'アルカリ電池（2本）': 330,
+  'ニッケル水素電池（2本）': 1650,
+  '9mmプラローラー': 110,
+  '13mmプラローラー': 110,
+  '13mmベアリングローラー': 330,
+  '17mmアルミベアリングローラー': 440,
+  '19mmアルミベアリングローラー': 495,
+  '19mmプラリング付アルミベアリングローラー': 440,
+  '19mm低摩擦プラローラー': 165,
+  '2段アルミローラー（13-12mm）': 385,
+  'ゴムリング付ローラー（13mm）': 165,
+  標準フロントステー: 220,
+  標準リヤステー: 220,
+  FRPワイドステー: 385,
+  カーボンワイドステー: 1320,
+  アルミワイドステー: 990,
+  '620スチールベアリング（4個）': 660,
+  '丸穴ボールベアリング（4個）': 990,
+  ギヤ用ベアリングセット: 880,
+  'ブレーキスポンジ（1mm）': 330,
+  'ブレーキスポンジ（3mm）': 330,
+  'リヤブレーキステー＋スポンジ': 660,
+  'マスダンパー（ライト・5g）': 440,
+  'マスダンパー（ヘビー・10g）': 550,
+  サイドマスダンパー: 660,
+  ボールリンクマスダンパー: 1100,
+  標準ボディ: 440,
+  'クリヤーボディ（ポリカ）': 990,
+  肉抜きボディ: 440,
+  ウイング付きボディ: 660,
+  フロントスライドダンパー: 1100,
+  リヤスライドダンパー: 1100,
+  'スタビポール（ゴムリング付）': 330,
+  フロントアンダーガード: 440,
+};
 
 /** 初期値は仮の値。必ず公式の最新競技規則で確認すること */
 export function defaultRegulationSet(motorNames: string[], name = '公式大会用（仮）'): RegulationSet {
@@ -232,5 +313,6 @@ export function createDefaultData(): AppData {
     activeRegulationSetId: reg.id,
     rpmMeasurements: [],
     rpmSettings: { ...DEFAULT_RPM_SETTINGS },
+    course: { ...DEFAULT_COURSE },
   };
 }

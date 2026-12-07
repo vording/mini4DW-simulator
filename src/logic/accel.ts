@@ -67,11 +67,18 @@ export function validAccelParams(p: AccelParams): boolean {
   return [p.rpm, p.stallTorqueMNm, p.gearRatio, p.tireDiameterMm, p.massG, p.voltage].every(isPos);
 }
 
-export function simulateStraight(
-  p: AccelParams,
-  distanceM = 20,
-  { dt = 0.0005, maxTime = 15, sampleEvery = 0.02 } = {},
-): AccelResult | null {
+interface Model {
+  m: number;
+  noLoadSpeed: number;
+  terminalSpeed: number;
+  cannotStart: boolean;
+  slipAtStart: boolean;
+  /** 加速度 (m/s²) */
+  accel: (v: number) => number;
+}
+
+/** 運動モデルを組み立てる（パラメータが不正なら null） */
+function buildModel(p: AccelParams): Model | null {
   if (!validAccelParams(p)) return null;
   const eta = p.efficiency ?? DEFAULT_ACCEL.efficiency;
   const crr = p.rollingResistance ?? DEFAULT_ACCEL.rollingResistance;
@@ -106,6 +113,17 @@ export function simulateStraight(
     }
     terminalSpeed = lo;
   }
+  return { m, noLoadSpeed, terminalSpeed, cannotStart, slipAtStart, accel: (v) => (driveForce(v) - resist(v)) / m };
+}
+
+export function simulateStraight(
+  p: AccelParams,
+  distanceM = 20,
+  { dt = 0.0005, maxTime = 15, sampleEvery = 0.02 } = {},
+): AccelResult | null {
+  const model = buildModel(p);
+  if (!model) return null;
+  const { noLoadSpeed, terminalSpeed, cannotStart, slipAtStart } = model;
 
   const samples: AccelSample[] = [{ t: 0, x: 0, v: 0 }];
   let t = 0;
@@ -117,8 +135,7 @@ export function simulateStraight(
 
   if (!cannotStart) {
     while (t < maxTime) {
-      const a = (driveForce(v) - resist(v)) / m;
-      const vNext = Math.max(0, v + a * dt);
+      const vNext = Math.max(0, v + model.accel(v) * dt);
       const xNext = x + ((v + vNext) / 2) * dt;
       if (xNext >= distanceM) {
         // 区間内で線形補間
@@ -139,6 +156,39 @@ export function simulateStraight(
   }
 
   return { samples, timeToDistance, speedAtDistance, terminalSpeed, noLoadSpeed, cannotStart, slipAtStart };
+}
+
+/**
+ * 速度 v0 (m/s) で入った区間 distanceM を走る。区間の所要時間と出口速度を返す。
+ * 駆動力より抵抗が大きければ減速する（止まってしまう場合は null）
+ */
+export function runSegment(
+  p: AccelParams,
+  v0: number,
+  distanceM: number,
+  { dt = 0.002, maxTime = 60 } = {},
+): { time: number; vEnd: number; vMax: number } | null {
+  const model = buildModel(p);
+  if (!model || distanceM <= 0) return distanceM <= 0 ? { time: 0, vEnd: v0, vMax: v0 } : null;
+  let t = 0;
+  let x = 0;
+  let v = v0;
+  let vMax = v0;
+  while (t < maxTime) {
+    const vNext = Math.max(0, v + model.accel(v) * dt);
+    if (vNext === 0 && v === 0) return null;
+    const xNext = x + ((v + vNext) / 2) * dt;
+    if (xNext >= distanceM) {
+      const frac = (distanceM - x) / (xNext - x);
+      const vEnd = v + (vNext - v) * frac;
+      return { time: t + frac * dt, vEnd, vMax: Math.max(vMax, vEnd) };
+    }
+    t += dt;
+    x = xNext;
+    v = vNext;
+    vMax = Math.max(vMax, v);
+  }
+  return null;
 }
 
 /** 理論最高速度(km/h)。速度 = (rpm ÷ ギア比) × タイヤ直径 × π × 60 ÷ 1,000,000（電圧補正つき） */

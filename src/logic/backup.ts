@@ -1,5 +1,6 @@
 import type {
   AppData,
+  Course,
   BuildSlots,
   MachineBuild,
   NumericLimit,
@@ -10,9 +11,8 @@ import type {
 } from '../types';
 import { NUMERIC_SPEC_KEYS, PART_CATEGORIES, PART_MATERIALS, SCHEMA_VERSION } from '../types';
 import { createDefaultData, defaultParts, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
-import { equippedIds } from './parts';
-import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, specForCategory } from './parts';
-import { newId } from './id';
+import { DEFAULT_COURSE, validCourse } from './course';
+import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec } from './parts';
 
 export const EXPORT_APP_ID = 'mini4wd-race-prep';
 
@@ -33,7 +33,7 @@ export function exportFileName(now = new Date()): string {
 }
 
 /** migratedFrom: 旧形式から変換したときの元のバージョン */
-export type ImportResult = { ok: true; data: AppData; migratedFrom?: 1 | 2 | 3 } | { ok: false; error: string };
+export type ImportResult = { ok: true; data: AppData; migratedFrom?: 1 | 2 | 3 | 4 } | { ok: false; error: string };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -91,7 +91,6 @@ function checkPart(v: unknown, i: number, lenient = false): Part {
   assert((PART_CATEGORIES as readonly unknown[]).includes(v.category), `${w} のカテゴリが不正です`);
   const category = v.category as Part['category'];
   assert(v.material === '' || (PART_MATERIALS as readonly unknown[]).includes(v.material), `${w} の素材が不正です`);
-  assert(isNonNegNum(v.ownedQty) && Number.isInteger(v.ownedQty), `${w} の所持数が不正です`);
   assert(isNumOrNull(v.unitPrice), `${w} の単価が不正です`);
   assert(isNumOrNull(v.weightG), `${w} の重量が不正です`);
   return {
@@ -99,7 +98,6 @@ function checkPart(v: unknown, i: number, lenient = false): Part {
     name: v.name,
     category,
     material: v.material as Part['material'],
-    ownedQty: v.ownedQty,
     unitPrice: v.unitPrice as number | null,
     weightG: v.weightG as number | null,
     spec: checkSpec(v.spec, category, w, lenient),
@@ -156,6 +154,20 @@ function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
   };
 }
 
+/** コース設定。無い・不正なら標準のコースにする（古いデータには無い） */
+function checkCourse(v: unknown): Course {
+  if (!isObj(v)) return { ...DEFAULT_COURSE };
+  const c = {
+    name: isStr(v.name) ? v.name : DEFAULT_COURSE.name,
+    lengthM: v.lengthM,
+    straightPct: v.straightPct,
+    cornerCount: v.cornerCount,
+    jumpCount: v.jumpCount,
+    jumpAngleDeg: v.jumpAngleDeg,
+  } as Course;
+  return validCourse(c) ? c : { ...DEFAULT_COURSE };
+}
+
 function checkMeasurement(v: unknown, i: number): RpmMeasurement {
   const w = `回転数の記録[${i + 1}]`;
   assert(
@@ -195,6 +207,7 @@ function validateLatest(d: Obj, lenient = false): AppData {
       ? (d.activeRegulationSetId as string)
       : regulationSets[0].id,
     rpmMeasurements: arr(d.rpmMeasurements ?? [], 'rpmMeasurements').map(checkMeasurement),
+    course: checkCourse(d.course),
     rpmSettings: {
       multiplier: isNum(rs.multiplier) && rs.multiplier > 0 ? rs.multiplier : DEFAULT_RPM_SETTINGS.multiplier,
       durationSec: isNum(rs.durationSec) && rs.durationSec > 0 ? rs.durationSec : DEFAULT_RPM_SETTINGS.durationSec,
@@ -203,61 +216,10 @@ function validateLatest(d: Obj, lenient = false): AppData {
 }
 
 /**
- * 旧形式（v1：所持/欲しい・モータープリセット）から変換する。
- * - 「所持」のパーツは所持数をそのまま、「買う」のパーツは所持数 0 にする
- * - モータープリセットはモーターパーツに統合（同名の仮データがあれば回転数を上書き）
- * - レギュレーション設定は引き継ぐ。速度計算の入力・機体諸元は破棄
+ * 旧形式（v1）から変換する。パーツ・速度計算の入力は汎用パーツ一式に置き換え、レギュレーション設定だけ引き継ぐ
  */
 function migrateV1(d: Obj): AppData {
   const fresh = createDefaultData();
-  const parts: Part[] = [...fresh.parts];
-
-  for (const [i, raw] of arr(d.parts ?? [], 'parts').entries()) {
-    const w = `パーツ[${i + 1}]`;
-    assert(isObj(raw) && isStr(raw.name) && raw.name.trim() !== '', `${w} の名前が不正です`);
-    const category = (PART_CATEGORIES as readonly unknown[]).includes(raw.category)
-      ? (raw.category as Part['category'])
-      : 'その他';
-    const qty = isNonNegNum(raw.quantity) ? Math.floor(raw.quantity) : 0;
-    parts.push({
-      id: isStr(raw.id) ? raw.id : newId(),
-      name: raw.name,
-      category,
-      material: (PART_MATERIALS as readonly unknown[]).includes(raw.material) ? (raw.material as Part['material']) : '',
-      ownedQty: raw.status === 'owned' ? qty : 0,
-      unitPrice: isNumOrNull(raw.unitPrice) ? raw.unitPrice : null,
-      weightG: null,
-      spec: specForCategory(category),
-      memo: isStr(raw.memo) ? raw.memo : '',
-      itemNo: null,
-      builtin: false,
-      updatedAt: isStr(raw.updatedAt) ? raw.updatedAt : new Date().toISOString(),
-    });
-  }
-
-  for (const raw of Array.isArray(d.motors) ? d.motors : []) {
-    if (!isObj(raw) || !isStr(raw.name) || !isNum(raw.rpm) || raw.rpm <= 0) continue;
-    const existing = parts.find((p) => p.category === 'モーター' && p.name === raw.name);
-    if (existing && existing.spec.kind === 'motor') {
-      existing.spec = { ...existing.spec, rpm: raw.rpm };
-    } else {
-      parts.push({
-        id: newId(),
-        name: raw.name,
-        category: 'モーター',
-        material: '',
-        ownedQty: 0,
-        unitPrice: null,
-        weightG: null,
-        spec: { kind: 'motor', rpm: raw.rpm, stallTorqueMNm: null },
-        memo: '',
-        itemNo: null,
-        builtin: false,
-        updatedAt: new Date().toISOString(),
-      });
-    }
-  }
-
   let regulationSets = fresh.regulationSets;
   let activeRegulationSetId = fresh.activeRegulationSetId;
   if (Array.isArray(d.regulationSets) && d.regulationSets.length > 0) {
@@ -267,33 +229,54 @@ function migrateV1(d: Obj): AppData {
         ? d.activeRegulationSetId
         : regulationSets[0].id;
   }
-
-  return { ...fresh, parts, regulationSets, activeRegulationSetId };
+  return { ...fresh, regulationSets, activeRegulationSetId };
 }
 
 /**
- * v2・v3 → v4：同梱パーツを効果つきの汎用パーツに入れ替える。
- * - 旧同梱パーツ（builtin）のうち、所持数 0・どの構成でも未使用・回転数の記録もないものは削除する
- * - 残したパーツのスペックは新しい形式に変換し、使える値だけ引き継ぐ（効果の項目は未入力）
- * - 新しい汎用パーツを追加する（同名のパーツが既にあれば追加しない）
- * - レギュレーションの使用可能モーターに旧同梱モーターの名前が入っていれば、新しいモーター名を追加する
+ * パーツをアプリ同梱の汎用パーツ一式だけにする（v2〜v4 からの変換）。
+ * - 汎用パーツと同じ名前・カテゴリの同梱パーツ（builtin）は、編集した値を残してそのまま使う
+ * - それ以外のパーツ（自分で登録したもの・以前の同梱データ）は削除する
+ * - 構成・回転数の記録で使っていたパーツは、同じ名前の汎用パーツに付け替える（なければ外す）
+ * - レギュレーションの使用可能モーターに旧同梱モーターの名前が入っていれば、汎用モーターの名前を追加する
  */
-export function migrateBuiltinParts(d: Obj): AppData {
+export function migrateToBuiltinParts(d: Obj): AppData {
   const old = validateLatest(d, true);
-  const used = new Set<string>();
-  for (const b of old.builds) for (const id of equippedIds(b.slots)) used.add(id);
-  for (const m of old.rpmMeasurements) if (m.partId) used.add(m.partId);
-  const oldBuiltinMotors = new Set(old.parts.filter((p) => p.builtin && p.category === 'モーター').map((p) => p.name));
-  const kept = old.parts.filter((p) => !(p.builtin && p.ownedQty === 0 && !used.has(p.id)));
-  const names = new Set(kept.map((p) => p.name));
-  const added = defaultParts().filter((p) => !names.has(p.name));
-  const newMotors = added.filter((p) => p.category === 'モーター').map((p) => p.name);
-  const regulationSets = old.regulationSets.map((r) =>
-    r.allowedMotors.some((m) => oldBuiltinMotors.has(m))
-      ? { ...r, allowedMotors: [...new Set([...r.allowedMotors, ...newMotors])] }
-      : r,
+  const defaults = defaultParts();
+  const parts = defaults.map(
+    (def) => old.parts.find((p) => p.builtin && p.name === def.name && p.category === def.category && p.spec.kind === def.spec.kind) ?? def,
   );
-  return { ...old, parts: [...kept, ...added], regulationSets };
+  const byName = new Map(parts.map((p) => [p.name, p.id]));
+  const keptIds = new Set(parts.map((p) => p.id));
+  const oldById = new Map(old.parts.map((p) => [p.id, p]));
+  const remap = (id: string | null): string | null => {
+    if (id === null) return null;
+    if (keptIds.has(id)) return id;
+    const name = oldById.get(id)?.name;
+    return (name && byName.get(name)) ?? null;
+  };
+  const list = (ids: string[]) => ids.map(remap).filter((x): x is string => x !== null);
+  const builds = old.builds.map((b) => ({
+    ...b,
+    slots: {
+      chassis: remap(b.slots.chassis),
+      motor: remap(b.slots.motor),
+      gear: remap(b.slots.gear),
+      tire: remap(b.slots.tire),
+      battery: remap(b.slots.battery),
+      frontStay: remap(b.slots.frontStay),
+      rearStay: remap(b.slots.rearStay),
+      frontRollers: list(b.slots.frontRollers),
+      rearRollers: list(b.slots.rearRollers),
+      others: list(b.slots.others),
+    },
+  }));
+  const rpmMeasurements = old.rpmMeasurements.map((m) => ({ ...m, partId: remap(m.partId) }));
+  const oldBuiltinMotors = new Set(old.parts.filter((p) => p.builtin && p.category === 'モーター').map((p) => p.name));
+  const motorNames = parts.filter((p) => p.category === 'モーター').map((p) => p.name);
+  const regulationSets = old.regulationSets.map((r) =>
+    r.allowedMotors.some((m) => oldBuiltinMotors.has(m)) ? { ...r, allowedMotors: [...new Set([...r.allowedMotors, ...motorNames])] } : r,
+  );
+  return { ...old, parts, builds, rpmMeasurements, regulationSets };
 }
 
 /** AppData として検証する（localStorage の読み込みにも使う）。旧形式は変換する */
@@ -301,11 +284,12 @@ export function validateAppData(d: unknown): ImportResult {
   try {
     assert(isObj(d), 'データの形式が不正です');
     if (d.schemaVersion === 1) return { ok: true, data: migrateV1(d), migratedFrom: 1 };
-    if (d.schemaVersion === 2 || d.schemaVersion === 3) {
-      return { ok: true, data: migrateBuiltinParts(d), migratedFrom: d.schemaVersion };
+    if (d.schemaVersion === 2 || d.schemaVersion === 3 || d.schemaVersion === 4) {
+      return { ok: true, data: migrateToBuiltinParts(d), migratedFrom: d.schemaVersion };
     }
     assert(d.schemaVersion === SCHEMA_VERSION, `対応していないデータバージョンです（${String(d.schemaVersion)}）`);
-    return { ok: true, data: validateLatest(d) };
+    // 最新形式でも、汎用パーツ一式以外のパーツは受け付けない（足りないパーツは補う）
+    return { ok: true, data: migrateToBuiltinParts({ ...d, ...validateLatest(d) }) };
   } catch (e) {
     if (e instanceof ValidationError) return { ok: false, error: e.message };
     throw e;

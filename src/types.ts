@@ -31,6 +31,8 @@ export type PartSpec =
       efficiencyPct: number | null;
       /** 安定性への補正(pt)。重心・モーター位置などの違い */
       stabilityPt: number | null;
+      /** モーターの前後位置（前軸 0 〜 後軸 100）。リヤモーター ≒ 95、ミッドシップ ≒ 50 */
+      motorPosPct: number | null;
     }
   | { kind: 'motor'; rpm: number | null; stallTorqueMNm: number | null }
   | { kind: 'gear'; ratio: number | null }
@@ -72,8 +74,6 @@ export interface Part {
   name: string;
   category: PartCategory;
   material: PartMaterial;
-  /** 所持数。0 なら「持ってない」 */
-  ownedQty: number;
   /** 円。未入力は null */
   unitPrice: number | null;
   /** 重量(g)。未入力は null */
@@ -188,8 +188,23 @@ export interface RpmSettings {
   durationSec: number;
 }
 
+// ---------- コース ----------
+export interface Course {
+  name: string;
+  /** 1周の長さ (m) */
+  lengthM: number;
+  /** 直線の割合 (%) */
+  straightPct: number;
+  /** コーナーの数（直線とコーナーが交互に並ぶとみなす） */
+  cornerCount: number;
+  /** ジャンプ（ドラゴンバックなど）の数 */
+  jumpCount: number;
+  /** ジャンプ台の角度 (度) */
+  jumpAngleDeg: number;
+}
+
 // ---------- 永続化 ----------
-export const SCHEMA_VERSION = 4 as const;
+export const SCHEMA_VERSION = 5 as const;
 
 export interface AppData {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -203,4 +218,6 @@ export interface AppData {
   activeRegulationSetId: ID;
   rpmMeasurements: RpmMeasurement[];
   rpmSettings: RpmSettings;
+  /** 1周タイム・危険度の計算に使うコース */
+  course: Course;
 }

@@ -6,16 +6,16 @@ import { NumberField } from '../../components/NumberField';
 import { DESKTOP_QUERY, useMediaQuery } from '../../components/useMediaQuery';
 import { useAppData } from '../../storage/AppDataContext';
 import { emptyBuild } from '../../storage/defaults';
-import { ACCEL_DISTANCE_M, computeBuildStats, toMachineSpec, type BuildStats } from '../../logic/build';
+import { ACCEL_DISTANCE_M, toMachineSpec, type BuildStats } from '../../logic/build';
+import { evaluateBuild } from '../../logic/advisor';
+import { CostPanel, GearPanel, LapPanel, RankingPanel, RiskPanel } from './InsightPanels';
 import { DEFAULT_ACCEL } from '../../logic/accel';
 import { checkMachine, formatLimit, SPEC_META, summarize } from '../../logic/regulation';
 import { buildScores, SCORE_AXES, weightBreakdown } from '../../logic/score';
-import { formatYen } from '../../logic/inventory';
 import { parseNumberInput } from '../../logic/validation';
 import { newId } from '../../logic/id';
 import {
   equipPart,
-  equippedIds,
   isMultiSlot,
   MAX_ROLLER_TIERS,
   MULTI_SLOTS,
@@ -108,10 +108,6 @@ function SlotList({
   onRemove: (k: SlotKey, index?: number) => void;
 }) {
   const byId = new Map(parts.map((p) => [p.id, p]));
-  const own = (p: Part | undefined, need: number) =>
-    p && p.ownedQty < need ? <span className="own own--no">{p.ownedQty === 0 ? '持ってない' : `${need - p.ownedQty}個不足`}</span> : null;
-  const counts = new Map<string, number>();
-  for (const id of equippedIds(build.slots)) counts.set(id, (counts.get(id) ?? 0) + 1);
 
   return (
     <ul className="slot-list">
@@ -122,7 +118,6 @@ function SlotList({
             <button type="button" className="slot-main" onClick={() => onSelect(s.key)}>
               <span className="slot-label">{s.label}</span>
               <span className="slot-part">{p ? p.name : '未装着 — タップして選ぶ'}</span>
-              {own(p, counts.get(p?.id ?? '') ?? 0)}
             </button>
             {p && (
               <button type="button" className="icon-btn slot-remove" aria-label={`${s.label}を外す`} onClick={() => onRemove(s.key)}>
@@ -152,7 +147,6 @@ function SlotList({
                     {isRoller ? `${i + 1}段目：` : ''}
                     {p?.name ?? '（削除されたパーツ）'}
                   </span>
-                  {own(p, counts.get(id) ?? 0)}
                   <button type="button" className="icon-btn slot-remove" aria-label={`${p?.name ?? 'パーツ'}を外す`} onClick={() => onRemove(s.key, i)}>
                     <Icon name="close" size="1.1em" />
                   </button>
@@ -209,8 +203,13 @@ export function BuildScreen() {
   const baseBuild = data.baseBuildId && data.baseBuildId !== build.id ? data.builds.find((b) => b.id === data.baseBuildId) ?? null : null;
   const regSet = data.regulationSets.find((s) => s.id === data.activeRegulationSetId) ?? data.regulationSets[0];
 
-  const stats = useMemo(() => computeBuildStats(build, data.parts), [build, data.parts]);
-  const baseStats = useMemo(() => (baseBuild ? computeBuildStats(baseBuild, data.parts) : null), [baseBuild, data.parts]);
+  const evaluation = useMemo(() => evaluateBuild(build, data.parts, data.course), [build, data.parts, data.course]);
+  const baseEvaluation = useMemo(
+    () => (baseBuild ? evaluateBuild(baseBuild, data.parts, data.course) : null),
+    [baseBuild, data.parts, data.course],
+  );
+  const stats = evaluation.stats;
+  const baseStats = baseEvaluation?.stats ?? null;
   const checks = checkMachine(toMachineSpec(stats), regSet);
   const checkSum = summarize(checks);
   const baseCheckSum = baseStats ? summarize(checkMachine(toMachineSpec(baseStats), regSet)) : null;
@@ -366,6 +365,7 @@ export function BuildScreen() {
                 maxLengthMm={regSet.limits.lengthMm.max}
                 onSlotClick={selectSlot}
                 activeSlot={activeSlot}
+                cog={evaluation.cog}
               />
             </Hub>
           </Panel>
@@ -391,11 +391,13 @@ export function BuildScreen() {
                 accent
               />
               <StatTile
-                label={`${ACCEL_DISTANCE_M}m 地点の速度`}
-                value={stats.accel?.speedAtDistance != null ? stats.accel.speedAtDistance * 3.6 : null}
-                unit="km/h"
-                base={b?.accel?.speedAtDistance != null ? b.accel.speedAtDistance * 3.6 : null}
-                better="up"
+                label="1周タイム（目安）"
+                value={evaluation.lap?.lapTime ?? null}
+                unit="秒"
+                digits={2}
+                base={baseEvaluation ? baseEvaluation.lap?.lapTime ?? null : undefined}
+                better="down"
+                accent
               />
               <StatTile label="総重量" value={stats.weightG > 0 ? stats.weightG : null} unit="g" base={b ? b.weightG : null} better="down" />
               <StatTile label="コーナー" value={stats.corner} unit="/100" digits={0} base={b?.corner} better="up" />
@@ -518,29 +520,27 @@ export function BuildScreen() {
             </p>
           </Panel>
 
-          <Panel title="この構成に足りないパーツ" className="dash-missing">
-            {stats.missing.length === 0 ? (
-              <p className="note">すべて手持ちのパーツで組めます。</p>
-            ) : (
-              <>
-                <ul className="missing-list">
-                  {stats.missing.map((m) => (
-                    <li key={m.part.id}>
-                      <span>{m.part.name}</span>
-                      <span className="muted">
-                        {m.shortage}個不足
-                        {m.part.unitPrice !== null && ` / ${formatYen(m.part.unitPrice * m.shortage)}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="missing-total">
-                  そろえる費用 <strong>{formatYen(stats.missingCost)}</strong>
-                  {stats.missingUnpriced > 0 && <span className="warn-text">（単価未入力 {stats.missingUnpriced}件を除く）</span>}
-                </div>
-              </>
-            )}
-          </Panel>
+          <LapPanel
+            evaluation={evaluation}
+            base={baseEvaluation}
+            course={data.course}
+            onCourseChange={(course) => update((d) => ({ ...d, course }))}
+          />
+          <RiskPanel evaluation={evaluation} course={data.course} />
+          <GearPanel
+            build={build}
+            parts={data.parts}
+            course={data.course}
+            onUseGear={(id) => setBuild((x) => ({ ...x, slots: { ...x.slots, gear: id } }))}
+          />
+          <RankingPanel
+            build={build}
+            parts={data.parts}
+            course={data.course}
+            reg={regSet}
+            onApply={(slots) => setBuild((x) => ({ ...x, slots }))}
+          />
+          <CostPanel build={build} base={baseBuild} parts={data.parts} evaluation={evaluation} />
       </div>
 
       {!isDesktop && sheetSlot && (

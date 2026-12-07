@@ -1,4 +1,5 @@
 import type { BuildStats } from '../../logic/build';
+import { DEFAULT_MOTOR_POS, type CenterOfGravity } from '../../logic/cog';
 import { specValue } from '../../logic/parts';
 import type { MachineBuild, Part } from '../../types';
 import type { SlotKey } from './PartShelf';
@@ -12,13 +13,15 @@ interface Props {
   maxLengthMm: number | null;
   onSlotClick: (slot: SlotKey) => void;
   activeSlot: SlotKey | null;
+  /** 重心（前軸 0〜後軸 100 の %） */
+  cog?: CenterOfGravity | null;
 }
 
 const CHASSIS_W = 62;
 const VIEW_W = 130;
 
 /** 上から見た簡易図（単位 mm、前が上） */
-export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, onSlotClick, activeSlot }: Props) {
+export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, onSlotClick, activeSlot, cog }: Props) {
   const byId = new Map(parts.map((p) => [p.id, p]));
   const get = (id: string | null) => (id ? byId.get(id) : undefined);
   const s = build.slots;
@@ -32,6 +35,11 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
   const frontY = top + 4;
   const rearY = bottom - 4;
   const wheelY = [top + chassisLen * 0.2, top + chassisLen * 0.8];
+  /** 前軸 0〜後軸 100 の % を図の y 座標にする */
+  const axleY = (pct: number) => wheelY[0] + ((wheelY[1] - wheelY[0]) * pct) / 100;
+  const motorPos = (get(s.chassis) && specValue(get(s.chassis)!.spec, 'motorPosPct')) ?? DEFAULT_MOTOR_POS;
+  const motorH = chassisLen * 0.18;
+  const motorY = Math.min(Math.max(axleY(motorPos) - motorH / 2, top + 6), bottom - motorH - 6);
 
   const stay = (id: string | null, y: number, rollerIds: string[], key: SlotKey, rollerKey: SlotKey) => {
     const st = get(id);
@@ -114,18 +122,18 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
       <g className={`dg-hit${activeSlot === 'battery' ? ' is-active' : ''}`} onClick={() => onSlotClick('battery')}>
         <title>{get(s.battery)?.name ?? '電池未装着'}</title>
         {[-1, 1].map((side) => (
-          <rect key={side} x={cx + side * 8 - 7} y={top + chassisLen * 0.32} width={14} height={chassisLen * 0.34} rx={6} className={get(s.battery) ? 'dg-battery' : 'dg-empty'} />
+          <rect key={side} x={cx + side * (motorPos > 25 && motorPos < 75 ? 19 : 8) - 7} y={top + chassisLen * 0.32} width={14} height={chassisLen * 0.34} rx={6} className={get(s.battery) ? 'dg-battery' : 'dg-empty'} />
         ))}
       </g>
 
       {/* モーター・ギア */}
       <g className={`dg-hit${activeSlot === 'motor' ? ' is-active' : ''}`} onClick={() => onSlotClick('motor')}>
         <title>{get(s.motor)?.name ?? 'モーター未装着'}</title>
-        <rect x={cx - 10} y={top + chassisLen * 0.7} width={20} height={chassisLen * 0.18} rx={4} className={get(s.motor) ? 'dg-motor' : 'dg-empty'} />
+        <rect x={cx - 10} y={motorY} width={20} height={motorH} rx={4} className={get(s.motor) ? 'dg-motor' : 'dg-empty'} />
       </g>
       <g className={`dg-hit${activeSlot === 'gear' ? ' is-active' : ''}`} onClick={() => onSlotClick('gear')}>
         <title>{get(s.gear)?.name ?? 'ギア未装着'}</title>
-        <circle cx={cx + 17} cy={top + chassisLen * 0.8} r={6} className={get(s.gear) ? 'dg-gear' : 'dg-empty'} />
+        <circle cx={cx + 17} cy={motorY + motorH / 2} r={6} className={get(s.gear) ? 'dg-gear' : 'dg-empty'} />
       </g>
 
       {stay(s.frontStay, frontY, s.frontRollers, 'frontStay', 'frontRollers')}
@@ -138,6 +146,15 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
           <text x={cx} y={viewH - 4} textAnchor="middle">
             全幅 {stats.dims.widthMm.value}mm
           </text>
+        </g>
+      )}
+      {/* 重心 */}
+      {cog && (
+        <g className="dg-cog" aria-label={`重心 前軸から${cog.xPct}%`}>
+          <title>{`重心：前軸から ${cog.xPct}%・高さ ${cog.heightMm}mm`}</title>
+          <circle cx={cx} cy={axleY(cog.xPct)} r={5.5} />
+          <path d={`M ${cx - 9} ${axleY(cog.xPct)} H ${cx + 9} M ${cx} ${axleY(cog.xPct) - 9} V ${axleY(cog.xPct) + 9}`} />
+          <text x={cx + 8} y={axleY(cog.xPct) - 6}>重心</text>
         </g>
       )}
       <text x={cx} y={top - 4} textAnchor="middle" className="dg-front">

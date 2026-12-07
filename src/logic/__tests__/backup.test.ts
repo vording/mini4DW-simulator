@@ -5,7 +5,7 @@ import type { AppData } from '../../types';
 
 function sample(): AppData {
   const d = createDefaultData();
-  d.parts[0].ownedQty = 2;
+  d.parts[0].memo = '予備あり';
   d.rpmMeasurements.push({
     id: 'm1', partId: d.parts[3].id, label: 'TT2', frequencyHz: 233.3, multiplier: 1, rpm: 14000,
     measuredAt: '2026-12-07T00:00:00.000Z', memo: '',
@@ -24,10 +24,28 @@ describe('export / import', () => {
   it('他のアプリのファイルを拒否', () => {
     expect(importData(JSON.stringify({ foo: 1 }))).toEqual({ ok: false, error: 'このアプリのバックアップファイルではありません' });
   });
-  it('不正な所持数を拒否', () => {
+  it('不正な単価を拒否', () => {
     const d = sample() as unknown as { parts: Record<string, unknown>[] };
-    d.parts[0].ownedQty = -1;
-    expect(importData(exportData(d as unknown as AppData))).toEqual({ ok: false, error: 'パーツ[1] の所持数が不正です' });
+    d.parts[0].unitPrice = 'abc';
+    expect(importData(exportData(d as unknown as AppData))).toEqual({ ok: false, error: 'パーツ[1] の単価が不正です' });
+  });
+  it('汎用パーツ一式以外のパーツは削除し、足りない汎用パーツは補う', () => {
+    const d = sample();
+    const extra = { ...d.parts[0], id: 'mine', name: '自作パーツ', builtin: false };
+    d.parts = [...d.parts.slice(1), extra];
+    d.builds[0].slots.others.push('mine');
+    const r = validateAppData(JSON.parse(JSON.stringify(d)));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.parts.some((p) => p.id === 'mine')).toBe(false);
+    expect(r.data.parts).toHaveLength(createDefaultData().parts.length);
+    expect(r.data.builds[0].slots.others).not.toContain('mine');
+  });
+  it('汎用パーツの編集内容は残る', () => {
+    const d = sample();
+    d.parts[1].unitPrice = 1234;
+    const r = validateAppData(JSON.parse(JSON.stringify(d)));
+    expect(r.ok && r.data.parts.find((p) => p.id === d.parts[1].id)!.unitPrice).toBe(1234);
   });
   it('カテゴリとスペックの種類が合わなければ拒否', () => {
     const d = sample() as unknown as { parts: Record<string, unknown>[] };
@@ -89,16 +107,9 @@ describe('旧形式（v1）からの変換', () => {
     expect(r.ok && r.migratedFrom).toBe(1);
   });
   const d = (r as { data: AppData }).data;
-  it('所持は所持数、買うは 0', () => {
-    expect(d.parts.find((p) => p.id === 'p1')!.ownedQty).toBe(4);
-    expect(d.parts.find((p) => p.id === 'p2')!.ownedQty).toBe(0);
-    expect(d.parts.find((p) => p.id === 'p1')!.spec.kind).toBe('roller');
-  });
-  it('モータープリセットを統合', () => {
-    const tt2 = d.parts.filter((p) => p.name === 'トルクチューン2');
-    expect(tt2).toHaveLength(1);
-    expect(tt2[0].spec).toMatchObject({ rpm: 14500 });
-    expect(d.parts.find((p) => p.name === '自作モーター')!.spec).toMatchObject({ rpm: 17000 });
+  it('パーツは汎用パーツ一式になる', () => {
+    expect(d.parts.map((p) => p.name)).toEqual(createDefaultData().parts.map((p) => p.name));
+    expect(d.parts.some((p) => p.name === '自作モーター')).toBe(false);
   });
   it('レギュレーションを引き継ぐ', () => {
     expect(d.regulationSets.map((s) => s.name)).toEqual(['ショップ']);
@@ -109,7 +120,7 @@ describe('旧形式（v1）からの変換', () => {
   });
 });
 
-describe('v3（カタログ）→ v4 の移行', () => {
+describe('v3（カタログ）→ v5 の移行', () => {
   const fresh = createDefaultData();
   const legacy = (id: string, name: string, category: string, spec: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
     id, name, category, material: '', ownedQty: 0, unitPrice: 506, weightG: 17, spec, memo: '', itemNo: '15477', builtin: true,
@@ -120,11 +131,10 @@ describe('v3（カタログ）→ v4 の移行', () => {
     schemaVersion: 3,
     parts: [
       legacy('hd3', 'ハイパーダッシュ3モーター J-CUP 2020', 'モーター', { kind: 'motor', rpm: 25600, stallTorqueMNm: 6.6 }, { ownedQty: 1 }),
-      legacy('unused', 'HG 19mmオールアルミベアリングローラー', 'ローラー', { kind: 'roller', diameterMm: 19 }),
+      legacy('ma', 'MAシャーシ', 'シャーシ', { kind: 'chassis', lengthMm: 150, heightMm: 45, groundClearanceMm: 2 }, { ownedQty: 1 }),
       legacy('bearing', '丸穴ボールベアリング4個セット', 'ベアリング', { kind: 'none' }, { ownedQty: 2 }),
-      legacy('neg', '旧シャーシ', 'シャーシ', { kind: 'chassis', lengthMm: 150, heightMm: 45, groundClearanceMm: 2 }, { ownedQty: 1 }),
     ],
-    builds: [{ ...fresh.builds[0], slots: { ...fresh.builds[0].slots, motor: 'hd3', chassis: 'neg', others: [] } }],
+    builds: [{ ...fresh.builds[0], slots: { ...fresh.builds[0].slots, motor: 'hd3', chassis: 'ma', others: ['bearing'] } }],
     editingBuildId: fresh.builds[0].id,
     baseBuildId: null,
     regulationSets: [{ ...fresh.regulationSets[0], allowedMotors: ['ハイパーダッシュ3モーター J-CUP 2020'] }],
@@ -133,24 +143,36 @@ describe('v3（カタログ）→ v4 の移行', () => {
   const d = (r as { data: AppData }).data;
   it('変換に成功し、元のバージョンを返す', () => {
     expect(r.ok && r.migratedFrom).toBe(3);
-    expect(d.schemaVersion).toBe(4);
+    expect(d.schemaVersion).toBe(5);
   });
-  it('所持・使用中のパーツは残り、スペックは新しい形式になる', () => {
-    expect(d.parts.find((p) => p.id === 'hd3')!.spec).toEqual({ kind: 'motor', rpm: 25600, stallTorqueMNm: 6.6 });
-    expect(d.parts.find((p) => p.id === 'bearing')!.spec).toEqual({ kind: 'bearing', efficiencyGainPct: null });
-    expect(d.parts.find((p) => p.id === 'neg')!.spec).toMatchObject({ kind: 'chassis', lengthMm: 150, efficiencyPct: null });
+  it('パーツは汎用パーツ一式だけになる', () => {
+    expect(d.parts.map((p) => p.name)).toEqual(fresh.parts.map((p) => p.name));
+    expect(d.parts.some((p) => p.id === 'hd3' || p.id === 'bearing')).toBe(false);
   });
-  it('未所持・未使用の旧同梱パーツは消え、汎用パーツが入る', () => {
-    expect(d.parts.some((p) => p.id === 'unused')).toBe(false);
-    expect(d.parts.some((p) => p.name === 'MAシャーシ')).toBe(true);
-    expect(d.builds[0].slots.motor).toBe('hd3');
+  it('構成のパーツは同じ名前の汎用パーツに付け替え、見つからないものは外す', () => {
+    const ma = d.parts.find((p) => p.name === 'MAシャーシ')!;
+    expect(d.builds[0].slots.chassis).toBe(ma.id);
+    expect(d.builds[0].slots.motor).toBeNull();
+    expect(d.builds[0].slots.others).toEqual([]);
   });
-  it('使用可能モーターに新しいモーター名を追加', () => {
+  it('使用可能モーターに汎用モーター名を追加', () => {
     expect(d.regulationSets[0].allowedMotors).toContain('トルクチューン2モーター');
   });
-  it('最新形式としては種類違いのスペックを拒否する', () => {
-    const bad = JSON.parse(JSON.stringify(d));
-    bad.parts[0].spec = { kind: 'none' };
-    expect(validateAppData(bad).ok).toBe(false);
+  it('変換後のデータは最新形式として再検証できる', () => {
+    expect(validateAppData(JSON.parse(JSON.stringify(d))).ok).toBe(true);
+  });
+});
+
+describe('v4 → v5 の移行', () => {
+  it('所持数は消え、パーツと構成はそのまま', () => {
+    const fresh = createDefaultData();
+    const v4 = JSON.parse(JSON.stringify(fresh));
+    v4.schemaVersion = 4;
+    for (const p of v4.parts) p.ownedQty = 3;
+    const r = validateAppData(v4);
+    expect(r.ok && r.migratedFrom).toBe(4);
+    if (!r.ok) return;
+    expect(r.data.parts.every((p) => !('ownedQty' in p))).toBe(true);
+    expect(r.data.builds).toEqual(fresh.builds);
   });
 });

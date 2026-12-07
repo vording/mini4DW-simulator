@@ -1,10 +1,7 @@
 import type { Part, PartCategory } from '../types';
 
-export type OwnedFilter = 'all' | 'owned' | 'notOwned';
-
 export interface PartFilter {
   category: PartCategory | 'all';
-  owned: OwnedFilter;
   query: string;
 }
 
@@ -21,18 +18,9 @@ export function filterParts(parts: Part[], filter: PartFilter): Part[] {
   const q = normalizeForSearch(filter.query);
   return parts.filter((p) => {
     if (filter.category !== 'all' && p.category !== filter.category) return false;
-    if (filter.owned === 'owned' && p.ownedQty <= 0) return false;
-    if (filter.owned === 'notOwned' && p.ownedQty > 0) return false;
     if (q && ![p.name, p.memo, p.itemNo ?? ''].some((t) => normalizeForSearch(t).includes(q))) return false;
     return true;
   });
-}
-
-/** 所持数を増減する。0未満にはならない */
-export function adjustOwned(part: Part, delta: number, now = new Date()): Part {
-  const ownedQty = Math.max(0, Math.floor(part.ownedQty + delta));
-  if (ownedQty === part.ownedQty) return part;
-  return { ...part, ownedQty, updatedAt: now.toISOString() };
 }
 
 export function formatYen(n: number): string {

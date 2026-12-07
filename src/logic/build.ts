@@ -1,6 +1,6 @@
 import type { MachineBuild, MachineSpec, Part } from '../types';
 import { equippedIds, specValue } from './parts';
-import { DEFAULT_ACCEL, simulateStraight, theoreticalTopSpeedKmh, type AccelResult } from './accel';
+import { DEFAULT_ACCEL, simulateStraight, theoreticalTopSpeedKmh, type AccelParams, type AccelResult } from './accel';
 
 export type DimSource = 'override' | 'auto' | 'unknown';
 
@@ -18,17 +18,20 @@ export interface BuildStats {
   accel: AccelResult | null;
   dims: { lengthMm: Dim; widthMm: Dim; heightMm: Dim; groundClearanceMm: Dim };
   rollerCount: number;
-  /** 未所持の装着パーツ（同じパーツは必要数をまとめる） */
-  missing: { part: Part; needed: number; shortage: number }[];
-  /** 未所持パーツを揃える費用（単価未入力は除く） */
-  missingCost: number;
-  missingUnpriced: number;
+  /** 装着パーツの一覧（同じパーツは個数をまとめる） */
+  partList: { part: Part; qty: number }[];
+  /** 装着パーツの価格の合計（単価未入力は除く） */
+  cost: number;
+  /** 単価未入力のパーツの種類数 */
+  unpriced: number;
   /** シミュレーションに足りない情報 */
   warnings: string[];
   motorName: string;
   batteryName: string;
   /** シミュレーションに使った係数（パーツの効果を反映したもの） */
   factors: DriveFactors;
+  /** 走行計算の入力（足りない情報があれば null） */
+  accelParams: AccelParams | null;
   /** 安定性の目安（0〜100）。ジャンプ・着地での安定 */
   stability: number;
   /** コーナーの目安（0〜100）。ローラーが付いていなければ null */
@@ -76,20 +79,15 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
   }
   weightG = round1(weightG);
 
-  // 必要数と所持数
-  const needed = new Map<string, number>();
-  for (const id of ids) needed.set(id, (needed.get(id) ?? 0) + 1);
-  const missing: BuildStats['missing'] = [];
-  let missingCost = 0;
-  let missingUnpriced = 0;
-  for (const [id, n] of needed) {
-    const p = byId.get(id)!;
-    const shortage = Math.max(0, n - p.ownedQty);
-    if (shortage > 0) {
-      missing.push({ part: p, needed: n, shortage });
-      if (p.unitPrice === null) missingUnpriced++;
-      else missingCost += p.unitPrice * shortage;
-    }
+  // 個数と価格
+  const counts = new Map<string, number>();
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const partList = [...counts].map(([id, qty]) => ({ part: byId.get(id)!, qty }));
+  let cost = 0;
+  let unpriced = 0;
+  for (const { part, qty } of partList) {
+    if (part.unitPrice === null) unpriced++;
+    else cost += part.unitPrice * qty;
   }
 
   // 駆動系
@@ -138,24 +136,22 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
   };
 
   const topSpeedKmh = theoreticalTopSpeedKmh(rpm, ratio, diameter, voltage);
-  const accel =
+  const accelParams: AccelParams | null =
     rpm !== null && torque !== null && ratio !== null && diameter !== null && voltage !== null && weightG > 0
-      ? simulateStraight(
-          {
-            rpm,
-            stallTorqueMNm: torque,
-            gearRatio: ratio,
-            tireDiameterMm: diameter,
-            massG: weightG,
-            voltage,
-            efficiency: factors.efficiency,
-            rollingResistance: factors.rollingResistance,
-            dragArea: factors.dragArea,
-            grip: factors.grip ?? undefined,
-          },
-          ACCEL_DISTANCE_M,
-        )
+      ? {
+          rpm,
+          stallTorqueMNm: torque,
+          gearRatio: ratio,
+          tireDiameterMm: diameter,
+          massG: weightG,
+          voltage,
+          efficiency: factors.efficiency,
+          rollingResistance: factors.rollingResistance,
+          dragArea: factors.dragArea,
+          grip: factors.grip ?? undefined,
+        }
       : null;
+  const accel = accelParams ? simulateStraight(accelParams, ACCEL_DISTANCE_M) : null;
 
   // 安定性：基準 + シャーシ補正 + ブレーキ・マスダンパー・ボディなどの効果 + ローラーの段数
   const extraTiers = Math.max(0, s.frontRollers.length - 1) + Math.max(0, s.rearRollers.length - 1);
@@ -208,13 +204,14 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
       groundClearanceMm: withOverride(fromChassis('groundClearanceMm'), build.overrides.groundClearanceMm),
     },
     rollerCount: (s.frontRollers.length + s.rearRollers.length) * 2,
-    missing,
-    missingCost,
-    missingUnpriced,
+    partList,
+    cost,
+    unpriced,
     warnings,
     motorName: motor?.name ?? '',
     batteryName: battery?.name ?? '',
     factors,
+    accelParams,
     stability,
     corner,
   };

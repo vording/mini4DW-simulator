@@ -1206,12 +1206,16 @@ input[aria-invalid='true'] {
   grid-template-areas:
     'stats'
     'diagram'
+    'lap'
+    'risk'
     'slots'
+    'rank'
+    'gear'
     'accel'
     'check'
     'radar'
     'weight'
-    'missing';
+    'cost';
 }
 .dash > * {
   min-width: 0;
@@ -1224,7 +1228,11 @@ input[aria-invalid='true'] {
 .dash-radar { grid-area: radar; }
 .dash-weight { grid-area: weight; }
 .dash-check { grid-area: check; }
-.dash-missing { grid-area: missing; }
+.dash-lap { grid-area: lap; }
+.dash-risk { grid-area: risk; }
+.dash-gear { grid-area: gear; }
+.dash-rank { grid-area: rank; }
+.dash-cost { grid-area: cost; }
 
 @media (min-width: 640px) {
   .dash {
@@ -1232,10 +1240,12 @@ input[aria-invalid='true'] {
     grid-template-areas:
       'stats   stats'
       'diagram accel'
+      'lap     risk'
       'slots   slots'
-      'check   radar'
-      'check   weight'
-      'missing missing';
+      'rank    rank'
+      'gear    check'
+      'radar   weight'
+      'cost    cost';
   }
 }
 
@@ -1245,10 +1255,12 @@ input[aria-invalid='true'] {
     grid-template-areas:
       'shelf stats   stats'
       'shelf diagram accel'
+      'shelf lap     risk'
       'shelf slots   slots'
-      'shelf check   radar'
-      'shelf check   weight'
-      'shelf missing missing';
+      'shelf rank    rank'
+      'shelf gear    check'
+      'shelf radar   weight'
+      'shelf cost    cost';
   }
   /* 一緒にスクロールする（画面に貼りつかない）。棚の中身はパネル内でスクロール */
   .lab-shelf {
@@ -1262,9 +1274,11 @@ input[aria-invalid='true'] {
     grid-template-columns: minmax(250px, 290px) repeat(3, minmax(0, 1fr));
     grid-template-areas:
       'shelf stats   stats   stats'
-      'shelf diagram accel   check'
-      'shelf slots   slots   check'
-      'shelf radar   weight  missing';
+      'shelf diagram accel   lap'
+      'shelf slots   slots   risk'
+      'shelf rank    rank    gear'
+      'shelf radar   weight  check'
+      'shelf cost    cost    check';
   }
 }
 
@@ -2521,12 +2535,6 @@ input[aria-invalid='true'] {
   color: rgb(var(--accent-rgb));
 }
 
-/* ダッシュボードは中身が長くなりすぎないよう、一覧はパネル内でスクロール */
-.dash-missing .missing-list {
-  max-height: 320px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
 .stat-diff .muted {
   white-space: nowrap;
   font-size: 0.9em;
@@ -2579,3 +2587,273 @@ input[aria-invalid='true'] {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- 1周タイム ---------- */
+.lap-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.lap-time {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--c-cyan-2);
+  text-shadow: 0 0 14px rgba(var(--accent-rgb), 0.5);
+  font-variant-numeric: tabular-nums;
+}
+.lap-unit {
+  color: var(--c-muted);
+  font-size: 0.85rem;
+}
+.lap-diff {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.lap-bar {
+  display: flex;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(var(--well-rgb), 0.6);
+}
+.lap-bar-straight {
+  background: var(--c-cyan);
+}
+.lap-bar-corner {
+  background: rgba(168, 85, 247, 0.8);
+}
+.course-grid {
+  margin-top: 8px;
+}
+
+/* ---------- 危険度・重心 ---------- */
+.risk {
+  margin-bottom: 12px;
+}
+.risk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.risk-level {
+  min-width: 2.4em;
+  padding: 1px 8px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 0.8rem;
+}
+.risk-level--低 { background: rgba(34, 197, 94, 0.18); color: rgb(22, 163, 74); }
+.risk-level--中 { background: rgba(234, 179, 8, 0.2); color: rgb(202, 138, 4); }
+.risk-level--高 { background: rgba(239, 68, 68, 0.18); color: rgb(220, 38, 38); }
+.risk-track {
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: rgba(var(--well-rgb), 0.7);
+  overflow: hidden;
+}
+.risk-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s ease-out;
+}
+.risk-fill--低 { background: rgb(34, 197, 94); }
+.risk-fill--中 { background: rgb(234, 179, 8); }
+.risk-fill--高 { background: rgb(239, 68, 68); }
+.risk-reasons {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.78rem;
+  color: var(--c-muted);
+}
+.cog-box {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(var(--line-rgb), 0.14);
+}
+.cog-gauge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--c-muted);
+}
+.cog-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(var(--line-rgb), 0.3);
+}
+.cog-dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: rgb(244, 63, 94);
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.7);
+  transition: left 0.5s ease-out;
+}
+.cog-text {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+}
+.dg-cog circle {
+  fill: rgba(244, 63, 94, 0.85);
+  stroke: #fff;
+  stroke-width: 1.2;
+}
+.dg-cog path {
+  stroke: rgb(244, 63, 94);
+  stroke-width: 1;
+}
+.dg-cog text {
+  font-size: 6px;
+  fill: rgb(244, 63, 94);
+  font-weight: 700;
+}
+
+/* ---------- ギヤ比 ---------- */
+.gear-best {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+.gear-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.gear-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--c-muted);
+  padding: 2px 4px;
+}
+.gear-table td {
+  padding: 4px;
+  border-top: 1px solid rgba(var(--line-rgb), 0.12);
+}
+.gear-table tr.is-best td {
+  background: rgba(34, 197, 94, 0.1);
+  font-weight: 700;
+}
+.gear-table tr.is-current td:first-child {
+  color: var(--c-cyan);
+}
+
+/* ---------- 効果ランキング ---------- */
+.rank-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.rank-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(var(--line-rgb), 0.14);
+  border-radius: 6px;
+  background: rgba(var(--well-rgb), 0.45);
+}
+.rank-no {
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--c-cyan);
+  border: 1px solid var(--c-cyan);
+}
+.rank-main {
+  flex: 1;
+  min-width: 0;
+}
+.rank-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+.rank-effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 改造の手間・費用 ---------- */
+.cost-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cost-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(var(--well-rgb), 0.5);
+  border: 1px solid rgba(var(--line-rgb), 0.14);
+}
+.cost-summary strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.change-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.change-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.1);
+  font-size: 0.85rem;
+}
+.change-text {
+  flex: 1;
+  min-width: 0;
+}
+.change-arrow {
+  transform: rotate(180deg);
+  vertical-align: middle;
+  color: var(--c-cyan);
+}
+.change-meta {
+  white-space: nowrap;
+}
+.field-label {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--c-muted);
+  margin-bottom: 4px;
+}
+.segmented--sm .segment { white-space: nowrap; }
+.field > .tag-plain { align-self: flex-start; padding: 4px 10px; font-size: 0.85rem; }

@@ -38,22 +38,14 @@ describe('computeBuildStats', () => {
     expect(s.accel?.timeToDistance).toBeGreaterThan(0);
     expect(s.warnings).toEqual([]);
   });
-  it('仮データは未所持なので、全パーツが不足として数えられる', () => {
-    const s = computeBuildStats(tuned, data.parts);
-    const roller = s.missing.find((m) => m.part.id === roller19.id)!;
-    expect(roller.needed).toBe(6); // 前1段+後2段 = 3組 = 6個
-    expect(roller.shortage).toBe(6);
-  });
-  it('所持数があれば不足分だけ数える・費用を計算する', () => {
-    // ローラー以外を全部所持にして費用を確かめる
-    const parts = data.parts.map((p) =>
-      p.id === roller19.id ? { ...p, ownedQty: 4, unitPrice: 300 } : { ...p, ownedQty: 10 },
-    );
+  it('使うパーツの一覧と費用（単価未入力は数だけ）', () => {
+    const parts = data.parts.map((p) => (p.id === roller19.id ? { ...p, unitPrice: 300 } : p.id === hd3.id ? { ...p, unitPrice: null } : p));
     const s = computeBuildStats(tuned, parts);
-    expect(s.missing.find((m) => m.part.id === roller19.id)!.shortage).toBe(2);
-    expect(s.missing.some((m) => m.part.id === hd3.id)).toBe(false);
-    expect(s.missing).toHaveLength(1);
-    expect(s.missingCost).toBe(600);
+    expect(s.partList.find((x) => x.part.id === roller19.id)!.qty).toBe(6); // 前1段+後2段 = 3組 = 6個
+    const expected = s.partList.reduce((a, x) => a + (x.part.unitPrice ?? 0) * x.qty, 0);
+    expect(s.cost).toBe(expected);
+    expect(s.unpriced).toBe(s.partList.filter((x) => x.part.unitPrice === null).length);
+    expect(s.unpriced).toBeGreaterThanOrEqual(1);
   });
   it('空の構成は警告を出し、速度は null', () => {
     const s = computeBuildStats(emptyBuild('空'), data.parts);

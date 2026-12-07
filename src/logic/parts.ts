@@ -18,7 +18,7 @@ export const SPEC_KIND_BY_CATEGORY: Record<PartCategory, SpecKind> = {
 export function emptySpec(kind: SpecKind): PartSpec {
   switch (kind) {
     case 'chassis':
-      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null, efficiencyPct: null, stabilityPt: null };
+      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null, efficiencyPct: null, stabilityPt: null, motorPosPct: null };
     case 'motor':
       return { kind, rpm: null, stallTorqueMNm: null };
     case 'gear':
@@ -65,6 +65,7 @@ export const SPEC_FIELDS: Record<SpecKind, SpecFieldMeta[]> = {
     { key: 'groundClearanceMm', label: '最低地上高', unit: 'mm' },
     { key: 'efficiencyPct', label: '駆動効率', unit: '%', exclusiveMin: true, hint: 'モーターの力がタイヤに伝わる割合（標準 70%）' },
     { key: 'stabilityPt', label: '安定性補正', unit: 'pt', allowNegative: true, hint: '重心の低さ・モーター位置などによる補正' },
+    { key: 'motorPosPct', label: 'モーター位置', unit: '%', hint: '前軸 0 〜 後軸 100（リヤ 95・ミッド 50・フロント 5）' },
   ],
   motor: [
     { key: 'rpm', label: '回転数', unit: 'rpm', integer: true, exclusiveMin: true, hint: '電圧3Vでの無負荷回転数' },
@@ -117,8 +118,6 @@ export function specSummary(part: Part): string {
 export function specFieldOptions(f: SpecFieldMeta) {
   return { integer: f.integer, exclusiveMin: f.exclusiveMin, min: f.allowNegative ? -100 : 0, max: f.allowNegative ? 100 : undefined };
 }
-
-export const isOwned = (p: Part) => p.ownedQty > 0;
 
 // ---------- スロット ----------
 export const SINGLE_SLOTS: { key: SingleSlotKey; label: string; category: PartCategory }[] = [
