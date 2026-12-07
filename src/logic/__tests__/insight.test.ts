@@ -23,6 +23,17 @@ describe('1周タイム', () => {
       expect(lap.avgSpeed).toBeCloseTo(c.lengthM / lap.lapTime, 6);
     }
   });
+  it('レースタイムはスタートから全レーンを1周ずつ（1周目は加速ぶん遅い）', () => {
+    const lap = simulateLap(params, DEFAULT_COURSE, { corner: 70, stability: 60 })!;
+    expect(lap.firstLapTime).toBeGreaterThan(lap.lapTime);
+    const approx = lap.firstLapTime + lap.lapTime * (DEFAULT_COURSE.laneCount - 1);
+    expect(Math.abs(lap.raceTime - approx)).toBeLessThan(0.3);
+    // 3レーンのジュニアサーキット（3周で約20m）
+    const jr = COURSE_PRESETS.find((c) => c.laneCount === 3)!;
+    const r = simulateLap(params, jr, { corner: 70, stability: 60 })!;
+    expect(jr.lengthM * jr.laneCount).toBeCloseTo(20, 0);
+    expect(r.raceTime).toBeGreaterThan(2);
+  });
   it('コーナーと安定性が高いほど速い', () => {
     const low = simulateLap(params, DEFAULT_COURSE, { corner: 30, stability: 20 })!;
     const high = simulateLap(params, DEFAULT_COURSE, { corner: 90, stability: 90 })!;

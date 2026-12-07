@@ -218,8 +218,10 @@ export interface RpmSettings {
 // ---------- コース ----------
 export interface Course {
   name: string;
-  /** 1周の長さ (m) */
+  /** 1周の長さ (m)。1レーン分 */
   lengthM: number;
+  /** レーン数。レースでは全レーンを1周ずつ走る（5レーンなら5周） */
+  laneCount: number;
   /** 直線の割合 (%) */
   straightPct: number;
   /** コーナーの数（直線とコーナーが交互に並ぶとみなす） */

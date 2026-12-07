@@ -9,12 +9,12 @@ import { runSegment, type AccelParams } from './accel';
  * 直線の割合・コーナー数・立体セクション（ジャンプ）の数と角度は、レイアウトから見た推定値。
  */
 export const COURSE_PRESETS: Course[] = [
-  { name: '5レーン 公式大会（ジャパンカップ級）', lengthM: 44, straightPct: 55, cornerCount: 8, jumpCount: 3, jumpAngleDeg: 15 },
-  { name: '5レーン ショップ常設（推定）', lengthM: 28, straightPct: 55, cornerCount: 6, jumpCount: 2, jumpAngleDeg: 12 },
-  { name: '5レーン テクニカル（推定）', lengthM: 36, straightPct: 40, cornerCount: 10, jumpCount: 4, jumpAngleDeg: 18 },
-  { name: '5レーン スピード（推定）', lengthM: 48, straightPct: 70, cornerCount: 6, jumpCount: 1, jumpAngleDeg: 10 },
-  { name: '3レーン ジュニアサーキット', lengthM: 6.7, straightPct: 50, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
-  { name: 'オーバルホームサーキット（2レーン）', lengthM: 5, straightPct: 38, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
+  { name: '5レーン 公式大会（ジャパンカップ級）', lengthM: 44, laneCount: 5, straightPct: 55, cornerCount: 8, jumpCount: 3, jumpAngleDeg: 15 },
+  { name: '5レーン ショップ常設（推定）', lengthM: 28, laneCount: 5, straightPct: 55, cornerCount: 6, jumpCount: 2, jumpAngleDeg: 12 },
+  { name: '5レーン テクニカル（推定）', lengthM: 36, laneCount: 5, straightPct: 40, cornerCount: 10, jumpCount: 4, jumpAngleDeg: 18 },
+  { name: '5レーン スピード（推定）', lengthM: 48, laneCount: 5, straightPct: 70, cornerCount: 6, jumpCount: 1, jumpAngleDeg: 10 },
+  { name: '3レーン ジュニアサーキット', lengthM: 6.7, laneCount: 3, straightPct: 50, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
+  { name: 'オーバルホームサーキット（2レーン）', lengthM: 5, laneCount: 2, straightPct: 38, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
 ];
 
 export const DEFAULT_COURSE: Course = COURSE_PRESETS[0];
@@ -25,6 +25,7 @@ export const LEGACY_PRESET_NAMES = ['3レーン（標準・目安）', '5レー�
 /** コース設定の入力範囲 */
 export const COURSE_LIMITS = {
   lengthM: { min: 3, max: 2000 },
+  laneCount: { min: 1, max: 8 },
   straightPct: { min: 0, max: 100 },
   cornerCount: { min: 1, max: 60 },
   jumpCount: { min: 0, max: 30 },
@@ -53,6 +54,10 @@ export function landingFactor(stability: number): number {
 export interface LapResult {
   /** 1周のタイム（秒）。2周目（走行中の速度で周回に入った状態）の値 */
   lapTime: number;
+  /** レース1回のタイム（秒）。スタート（停止）から全レーンを1周ずつ、計 laneCount 周 */
+  raceTime: number;
+  /** 1周目（スタートからの加速を含む）のタイム */
+  firstLapTime: number;
   straightTime: number;
   cornerTime: number;
   /** 周回中の最高速度 (m/s) */
@@ -86,8 +91,13 @@ export function simulateLap(
 
   let v = 0;
   let result: LapResult | null = null;
-  // 1周目はスタートからの加速。2周目のタイムを採用する
-  for (let lap = 0; lap < 2; lap++) {
+  const lanes = Math.round(course.laneCount);
+  const laps = Math.max(2, lanes);
+  let raceTime = 0;
+  let firstLapTime = 0;
+  let lap2: Omit<LapResult, 'raceTime' | 'firstLapTime'> | null = null;
+  // 1周目はスタートからの加速。1周のタイムは2周目（周回中）の値、レースタイムはレーン数ぶんの合計
+  for (let lap = 0; lap < laps; lap++) {
     let straightTime = 0;
     let cornerTime = 0;
     let maxSpeed = v;
@@ -112,8 +122,11 @@ export function simulateLap(
       v = vOut;
     }
     const lapTime = straightTime + cornerTime;
-    result = { lapTime, straightTime, cornerTime, maxSpeed, cornerEntrySpeed, jumpSpeed, avgSpeed: course.lengthM / lapTime };
+    if (lap === 0) firstLapTime = lapTime;
+    if (lap < lanes) raceTime += lapTime;
+    if (lap === 1) lap2 = { lapTime, straightTime, cornerTime, maxSpeed, cornerEntrySpeed, jumpSpeed, avgSpeed: course.lengthM / lapTime };
   }
+  result = lap2 ? { ...lap2, raceTime, firstLapTime } : null;
   return result;
 }
 

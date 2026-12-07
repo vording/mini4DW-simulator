@@ -77,6 +77,26 @@ describe('export / import', () => {
     const r = validateAppData(d);
     expect(r.ok && r.data.course.name).toBe('5レーン 公式大会（ジャパンカップ級）');
   });
+  it('レーン数のないコースは長さから補う', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    d.course = { name: '自作', lengthM: 7, straightPct: 50, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 };
+    const r = validateAppData(d);
+    expect(r.ok && r.data.course.laneCount).toBe(3);
+  });
+  it('使用可能な電池が旧バージョンの名前なら今の電池の名前に置き換える（車検で NG にならない）', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    d.regulationSets[0].allowedBatteries = ['アルカリ電池', 'ニッケル水素電池'];
+    const r = validateAppData(d);
+    expect(r.ok && r.data.regulationSets[0].allowedBatteries).toEqual(['アルカリ電池（2本）', 'ニッケル水素電池（2本）']);
+  });
+  it('新しく増えた汎用モーターは使用可能リストに足し、外したモーターは戻さない', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    d.parts = d.parts.filter((p: { name: string }) => p.name !== 'マッハダッシュPROモーター');
+    d.regulationSets[0].allowedMotors = d.regulationSets[0].allowedMotors.filter((m: string) => m !== 'マッハダッシュPROモーター' && m !== 'ノーマルモーター');
+    const r = validateAppData(d);
+    expect(r.ok && r.data.regulationSets[0].allowedMotors).toContain('マッハダッシュPROモーター');
+    expect(r.ok && r.data.regulationSets[0].allowedMotors).not.toContain('ノーマルモーター');
+  });
   it('汎用パーツの編集内容は残る', () => {
     const d = sample();
     d.parts[1].unitPrice = 1234;

@@ -412,11 +412,11 @@ export function BuildScreen() {
                 accent
               />
               <StatTile
-                label="1周タイム（目安）"
-                value={evaluation.lap?.lapTime ?? null}
+                label={`レースタイム（${data.course.laneCount}周・目安）`}
+                value={evaluation.lap?.raceTime ?? null}
                 unit="秒"
                 digits={2}
-                base={baseEvaluation ? baseEvaluation.lap?.lapTime ?? null : undefined}
+                base={baseEvaluation ? baseEvaluation.lap?.raceTime ?? null : undefined}
                 better="down"
                 accent
               />

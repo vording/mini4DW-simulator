@@ -22,6 +22,7 @@ const signed = (v: number, digits = 2, unit = '') => `${v > 0 ? '+' : v < 0 ? '�
 // ---------- コース・1周タイム ----------
 const COURSE_FIELDS: { key: keyof typeof COURSE_LIMITS; label: string; unit: string; integer?: boolean }[] = [
   { key: 'lengthM', label: '1周の長さ（1レーン）', unit: 'm' },
+  { key: 'laneCount', label: 'レーン数', unit: 'レーン', integer: true },
   { key: 'straightPct', label: '直線の割合', unit: '%', integer: true },
   { key: 'cornerCount', label: 'コーナーの数', unit: '個', integer: true },
   { key: 'jumpCount', label: 'ジャンプの数', unit: '個', integer: true },
@@ -73,10 +74,10 @@ export function LapPanel({
 }) {
   const lap = evaluation.lap;
   const presetIndex = COURSE_PRESETS.findIndex((p) => p.name === course.name);
-  const d = lap && base?.lap ? lap.lapTime - base.lap.lapTime : null;
+  const d = lap && base?.lap ? lap.raceTime - base.lap.raceTime : null;
   return (
     <Panel
-      title="1周タイム（目安）"
+      title="レースタイム（目安）"
       className="dash-lap"
       right={
         <select
@@ -97,14 +98,19 @@ export function LapPanel({
       {lap ? (
         <>
           <div className="lap-main">
-            <span className="lap-time">{lap.lapTime.toFixed(2)}</span>
-            <span className="lap-unit">秒 / 周</span>
+            <span className="lap-time">{lap.raceTime.toFixed(2)}</span>
+            <span className="lap-unit">
+              秒（{course.laneCount}周・{(course.lengthM * course.laneCount).toFixed(course.lengthM * course.laneCount < 30 ? 1 : 0)}m）
+            </span>
             {d !== null && (
               <span className={`lap-diff ${Math.abs(d) < 0.005 ? '' : d < 0 ? 'diff--good' : 'diff--bad'}`}>
-                {Math.abs(d) < 0.005 ? '±0' : signed(d)}（ベース {base!.lap!.lapTime.toFixed(2)}）
+                {Math.abs(d) < 0.005 ? '±0' : signed(d)}（ベース {base!.lap!.raceTime.toFixed(2)}）
               </span>
             )}
           </div>
+          <p className="lap-sub">
+            1周 {sec(lap.lapTime)}（スタート直後の1周目 {sec(lap.firstLapTime)}）
+          </p>
           <div className="lap-bar" aria-hidden>
             <span className="lap-bar-straight" style={{ flexGrow: lap.straightTime }} />
             <span className="lap-bar-corner" style={{ flexGrow: lap.cornerTime }} />
@@ -132,10 +138,12 @@ export function LapPanel({
         <p className="note">モーター・ギヤ・タイヤ・電池を付けると計算できます。</p>
       )}
       <details className="add-box">
-        <summary>コースを設定（{course.lengthM}m・コーナー{course.cornerCount}・ジャンプ{course.jumpCount}）</summary>
+        <summary>
+          コースを設定（{course.laneCount}レーン・1周{course.lengthM}m・コーナー{course.cornerCount}・ジャンプ{course.jumpCount}）
+        </summary>
         <CourseEditor key={JSON.stringify(course)} course={course} onChange={onCourseChange} />
       </details>
-      <p className="note">直線は加速の計算、コーナーはローラーの摩擦による減速、ジャンプは着地での失速から見積もった目安です。坂やレーンチェンジは含みません。1周は1レーン分（5レーンのレースは5周）。</p>
+      <p className="note">直線は加速の計算、コーナーはローラーの摩擦による減速、ジャンプは着地での失速から見積もった目安です。坂やレーンチェンジは含みません。レースはスタートから全レーンを1周ずつ（5レーンなら5周）走ったタイムです。</p>
     </Panel>
   );
 }

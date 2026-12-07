@@ -165,6 +165,8 @@ function checkCourse(v: unknown): Course {
   const c = {
     name: isStr(v.name) ? v.name : DEFAULT_COURSE.name,
     lengthM: v.lengthM,
+    // レーン数のない旧データは、短いコース（家庭用）は3レーン、それ以外は5レーンとみなす
+    laneCount: v.laneCount ?? (typeof v.lengthM === 'number' && v.lengthM < 15 ? 3 : 5),
     straightPct: v.straightPct,
     cornerCount: v.cornerCount,
     jumpCount: v.jumpCount,
@@ -283,9 +285,20 @@ export function migrateToBuiltinParts(d: Obj): AppData {
   const rpmMeasurements = old.rpmMeasurements.map((m) => ({ ...m, partId: remap(m.partId) }));
   const oldBuiltinMotors = new Set(old.parts.filter((p) => p.builtin && p.category === 'モーター').map((p) => p.name));
   const motorNames = parts.filter((p) => p.category === 'モーター').map((p) => p.name);
-  const regulationSets = old.regulationSets.map((r) =>
-    r.allowedMotors.some((m) => oldBuiltinMotors.has(m)) ? { ...r, allowedMotors: [...new Set([...r.allowedMotors, ...motorNames])] } : r,
-  );
+  // 新しく増えた汎用モーター（両軸モーターなど）も使用可能リストに足す
+  const oldNames = new Set(old.parts.map((p) => p.name));
+  const newMotorNames = motorNames.filter((n) => !oldNames.has(n));
+  const batteryNames = parts.filter((p) => p.category === '電池').map((p) => p.name);
+  const regulationSets = old.regulationSets.map((r) => {
+    // 汎用モーターを使っているリストには、新しく増えた汎用モーターだけを足す（外したモーターは戻さない）
+    const usesBuiltinMotors = r.allowedMotors.some((m) => oldBuiltinMotors.has(m));
+    const allowedMotors = usesBuiltinMotors ? [...new Set([...r.allowedMotors, ...newMotorNames])] : r.allowedMotors;
+    // 電池の名前が今の汎用パーツと1つも合わない（旧バージョンの名前のまま）なら、今の電池の名前に置き換える
+    const allowedBatteries = r.allowedBatteries.some((b) => batteryNames.includes(b))
+      ? r.allowedBatteries
+      : [...new Set([...batteryNames, ...r.allowedBatteries.filter((b) => !batteryNames.some((n) => n.startsWith(b)))])];
+    return { ...r, allowedMotors, allowedBatteries };
+  });
   return { ...old, parts, builds, rpmMeasurements, regulationSets };
 }
 
