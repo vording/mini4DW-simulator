@@ -69,7 +69,7 @@ describe('レギュレーション連携', () => {
   });
   it('ワイドステー＋19mmで全幅NG', () => {
     const wide = { ...byName('FRPワイドステー'), id: 'wide', spec: { kind: 'stay' as const, mountWidthMm: 88 } };
-    const b = { ...tuned, slots: { ...tuned.slots, frontStay: wide.id } };
+    const b = { ...tuned, slots: { ...tuned.slots, frontStays: [wide.id] } };
     const results = checkMachine(toMachineSpec(computeBuildStats(b, [...data.parts, wide])), data.regulationSets[0]);
     const w = results.find((r) => r.key === 'widthMm')!;
     expect(w.status).toBe('ng');
@@ -103,6 +103,22 @@ describe('equipPart / unequip', () => {
     let s = base.slots;
     for (let i = 0; i < 5; i++) s = equipPart(s, 'frontRollers', 'r');
     expect(s.frontRollers).toHaveLength(MAX_ROLLER_TIERS);
+  });
+  it('ステーは前後それぞれ重ねて付けられる（同じものは重ねない・最大3枚）', async () => {
+    const { equipPart, MAX_STAY_STACK } = await import('../parts');
+    const frp = byName('FRPワイドステー').id;
+    let s = equipPart(base.slots, 'frontStays', frp);
+    expect(s.frontStays).toEqual([byName('標準フロントステー').id, frp]);
+    expect(equipPart(s, 'frontStays', frp)).toBe(s);
+    for (let i = 0; i < 5; i++) s = equipPart(s, 'frontStays', `x${i}`);
+    expect(s.frontStays).toHaveLength(MAX_STAY_STACK);
+  });
+  it('重ねたステーはいちばん広いステーで全幅を計算し、重量は全部足す', () => {
+    const frp = byName('FRPワイドステー');
+    const one = computeBuildStats({ ...base, slots: { ...base.slots, frontStays: [frp.id] } }, data.parts);
+    const two = computeBuildStats({ ...base, slots: { ...base.slots, frontStays: [byName('標準フロントステー').id, frp.id] } }, data.parts);
+    expect(two.dims.widthMm.value).toBe(one.dims.widthMm.value);
+    expect(two.weightG!).toBeCloseTo(one.weightG! + (byName('標準フロントステー').weightG ?? 0), 6);
   });
   it('unequip は指定位置を外す', async () => {
     const { unequip, equippedCount } = await import('../parts');

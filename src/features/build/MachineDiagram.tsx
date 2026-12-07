@@ -148,17 +148,22 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
     return out;
   })();
 
-  const stay = (id: string | null, y: number, rollerIds: string[], key: SlotKey, rollerKey: SlotKey) => {
-    const st = get(id);
-    const mount = st ? specValue(st.spec, 'mountWidthMm') : null;
+  /** dir: 前 = −1（上へ）、後ろ = +1。重ねたステーは少しずつずらして描く */
+  const stay = (ids: string[], y: number, dir: number, rollerIds: string[], key: SlotKey, rollerKey: SlotKey) => {
+    const stays = ids.map((id) => get(id)).filter((p): p is Part => !!p);
+    const mounts = stays.map((p) => specValue(p.spec, 'mountWidthMm')).filter((m): m is number => m !== null);
+    const mount = mounts.length > 0 ? Math.max(...mounts) : null;
     const half = (mount ?? 0) / 2;
     const diameters = rollerIds.map((r) => (get(r) && specValue(get(r)!.spec, 'diameterMm')) || 13);
     return (
       <g>
         <g className={`dg-hit${activeSlot === key ? ' is-active' : ''}`} onClick={() => onSlotClick(key)}>
-          <title>{st ? st.name : 'ステー未装着（クリックで選択）'}</title>
+          <title>{stays.length > 0 ? stays.map((p) => p.name).join(' ＋ ') : 'ステー未装着（クリックで選択）'}</title>
           {mount !== null ? (
-            <rect x={cx - half} y={y - 3} width={half * 2} height={6} rx={2} className="dg-stay" />
+            stays.map((p, i) => {
+              const h = (specValue(p.spec, 'mountWidthMm') ?? mount) / 2;
+              return <rect key={`${p.id}-${i}`} x={cx - h} y={y - 3 + dir * i * 3} width={h * 2} height={6} rx={2} className={`dg-stay dg-stay--${p.material === 'カーボン' ? 'carbon' : p.material === 'FRP' ? 'frp' : 'plain'}`} />;
+            })
           ) : (
             <rect x={cx - 30} y={y - 3} width={60} height={6} rx={2} className="dg-empty" />
           )}
@@ -258,8 +263,8 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
         <circle cx={gearCX} cy={gearCY} r={5} className={get(s.gear) ? 'dg-gear' : 'dg-empty'} />
       </g>
 
-      {stay(s.frontStay, frontY, s.frontRollers, 'frontStay', 'frontRollers')}
-      {stay(s.rearStay, rearY, s.rearRollers, 'rearStay', 'rearRollers')}
+      {stay(s.frontStays, frontY, -1, s.frontRollers, 'frontStays', 'frontRollers')}
+      {stay(s.rearStays, rearY, 1, s.rearRollers, 'rearStays', 'rearRollers')}
 
       {/* 全幅 */}
       {stats.dims.widthMm.value !== null && (

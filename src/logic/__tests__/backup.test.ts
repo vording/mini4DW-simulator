@@ -128,6 +128,19 @@ describe('export / import', () => {
     expect(r.ok && r.data.builds[0].slots.motor).toBeNull();
     expect(r.ok && r.data.builds[0].slots.others).not.toContain('nope');
   });
+  it('旧形式のステー（前後1枚ずつ）は重ね付けできる形に変換する', () => {
+    const d = sample();
+    const slots = d.builds[0].slots as unknown as Record<string, unknown>;
+    const [front, rear] = [d.builds[0].slots.frontStays[0], d.builds[0].slots.rearStays[0]];
+    delete slots.frontStays;
+    delete slots.rearStays;
+    slots.frontStay = front;
+    slots.rearStay = null;
+    const r = validateAppData(d);
+    expect(r.ok && r.data.builds[0].slots.frontStays).toEqual([front]);
+    expect(r.ok && r.data.builds[0].slots.rearStays).toEqual([]);
+    expect(rear).toBeTruthy();
+  });
   it('存在しない選択中IDは補正', () => {
     const d = { ...sample(), editingBuildId: 'x', baseBuildId: 'y', activeRegulationSetId: 'z' };
     const r = validateAppData(d);

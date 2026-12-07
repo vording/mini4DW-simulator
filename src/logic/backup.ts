@@ -129,6 +129,11 @@ function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
     assert(list.every(isStr), `${w}.${k} が不正です`);
     return (list as string[]).filter((id) => partIds.has(id));
   };
+  const legacyStay = (k: string): string[] => {
+    const id = s[k];
+    assert(id === undefined || isIdOrNull(id), `${w}.${k} が不正です`);
+    return typeof id === 'string' && partIds.has(id) ? [id] : [];
+  };
   const o = isObj(v.overrides) ? v.overrides : {};
   const ov = (k: string) => {
     assert(o[k] === undefined || isNumOrNull(o[k]), `${w} の実測値が不正です`);
@@ -144,8 +149,9 @@ function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
       gear: single('gear'),
       tire: single('tire'),
       battery: single('battery'),
-      frontStay: single('frontStay'),
-      rearStay: single('rearStay'),
+      // 旧データ（frontStay / rearStay の1枚だけ）は配列にする
+      frontStays: 'frontStays' in s ? multi('frontStays') : legacyStay('frontStay'),
+      rearStays: 'rearStays' in s ? multi('rearStays') : legacyStay('rearStay'),
       frontRollers: multi('frontRollers'),
       rearRollers: multi('rearRollers'),
       others: multi('others'),
@@ -279,8 +285,8 @@ export function migrateToBuiltinParts(d: Obj): AppData {
       gear: remap(b.slots.gear),
       tire: remap(b.slots.tire),
       battery: remap(b.slots.battery),
-      frontStay: remap(b.slots.frontStay),
-      rearStay: remap(b.slots.rearStay),
+      frontStays: list(b.slots.frontStays),
+      rearStays: list(b.slots.rearStays),
       frontRollers: list(b.slots.frontRollers),
       rearRollers: list(b.slots.rearRollers),
       others: list(b.slots.others),

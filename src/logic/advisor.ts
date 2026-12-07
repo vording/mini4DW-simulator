@@ -131,8 +131,8 @@ export function rankEffects(build: MachineBuild, parts: Part[], course: Course, 
       slots = { ...s, [single]: part.id };
       action = s[single] ? '交換' : '装着';
     } else if (part.category === 'ステー') {
-      if (s.frontStay === part.id && s.rearStay === part.id) continue;
-      slots = { ...s, frontStay: part.id, rearStay: part.id };
+      if ([...s.frontStays, ...s.rearStays].every((id) => id === part.id) && s.frontStays.length > 0) continue;
+      slots = { ...s, frontStays: [part.id], rearStays: [part.id] };
       action = '前後に交換';
     } else if (part.category === 'ローラー') {
       const front = Math.max(1, s.frontRollers.length);

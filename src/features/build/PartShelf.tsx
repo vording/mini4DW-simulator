@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { filterParts } from '../../logic/inventory';
 import { usePaged } from '../../components/usePaged';
 import { fitIssue } from '../../logic/compat';
-import { equippedCount, slotLabel, slotsForCategory, specSummary } from '../../logic/parts';
+import { equippedCount, isMultiSlot, slotLabel, slotsForCategory, specSummary } from '../../logic/parts';
 import { PART_CATEGORIES, type BuildSlots, type MultiSlotKey, type Part, type PartCategory, type SingleSlotKey } from '../../types';
 
 export type SlotKey = SingleSlotKey | MultiSlotKey;
@@ -18,8 +18,8 @@ interface Props {
 }
 
 const SHORT: Partial<Record<SlotKey, string>> = {
-  frontStay: '前に付ける',
-  rearStay: '後ろに付ける',
+  frontStays: '前に付ける',
+  rearStays: '後ろに付ける',
   frontRollers: '前に追加',
   rearRollers: '後ろに追加',
   others: '追加',
@@ -81,8 +81,9 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
               </div>
               <div className="shelf-actions">
                 {targets.map((t) => {
-                  const single = !['frontRollers', 'rearRollers', 'others'].includes(t);
-                  const active = single && slots[t as SingleSlotKey] === p.id;
+                  const single = !isMultiSlot(t);
+                  const isStay = t === 'frontStays' || t === 'rearStays';
+                  const active = single ? slots[t as SingleSlotKey] === p.id : isStay && slots[t].includes(p.id);
                   return (
                     <button
                       key={t}

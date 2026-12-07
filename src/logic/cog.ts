@@ -93,8 +93,8 @@ export function centerOfGravity(build: MachineBuild, parts: Part[]): CenterOfGra
   put(s.gear, motorPos, 12);
   put(s.tire, 50, axleH);
   put(s.battery, lay.batteryPosPct, lay.batteryHeightMm);
-  put(s.frontStay, stayF, 10);
-  put(s.rearStay, stayR, 10);
+  s.frontStays.forEach((id, i) => put(id, stayF, 10 + i * 2));
+  s.rearStays.forEach((id, i) => put(id, stayR, 10 + i * 2));
   // ローラーは左右で2個。段が上がるほど高い位置
   s.frontRollers.forEach((id, i) => {
     put(id, stayF - 3, 8 + i * 12);

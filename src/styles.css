@@ -1486,6 +1486,14 @@ input[aria-invalid='true'] {
   stroke: #93c5fd;
   stroke-width: 0.6;
 }
+.dg-stay--carbon {
+  fill: rgba(30, 30, 36, 0.85);
+  stroke: #cbd5e1;
+}
+.dg-stay--frp {
+  fill: rgba(250, 204, 21, 0.28);
+  stroke: #fcd34d;
+}
 
 .dg-roller {
   fill: rgba(var(--accent-rgb), 0.18);

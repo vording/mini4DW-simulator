@@ -21,7 +21,7 @@ import { newId } from '../../logic/id';
 import {
   equipPart,
   isMultiSlot,
-  MAX_ROLLER_TIERS,
+  MAX_ROLLER_TIERS, MAX_STAY_STACK,
   MULTI_SLOTS,
   SINGLE_SLOTS,
   slotLabel,
@@ -43,8 +43,8 @@ const SLOT_CATEGORY: Record<SlotKey, PartCategory | 'all'> = {
   gear: 'ギア',
   tire: 'タイヤ',
   battery: '電池',
-  frontStay: 'ステー',
-  rearStay: 'ステー',
+  frontStays: 'ステー',
+  rearStays: 'ステー',
   frontRollers: 'ローラー',
   rearRollers: 'ローラー',
   others: 'all',
@@ -133,13 +133,15 @@ function SlotList({
       })}
       {MULTI_SLOTS.map((s) => {
         const ids = build.slots[s.key];
-        const isRoller = s.key !== 'others';
+        const isRoller = s.key === 'frontRollers' || s.key === 'rearRollers';
+        const isStay = s.key === 'frontStays' || s.key === 'rearStays';
         return (
           <li key={s.key} className={`slot slot--multi${activeSlot === s.key ? ' is-active' : ''}${ids.length ? '' : ' is-empty'}`}>
             <button type="button" className="slot-main" onClick={() => onSelect(s.key)}>
               <span className="slot-label">
                 {s.label}
                 {isRoller && `（${ids.length}/${MAX_ROLLER_TIERS}段・${ids.length * 2}個）`}
+                {isStay && ids.length > 0 && `（${ids.length}/${MAX_STAY_STACK}枚）`}
               </span>
               {ids.length === 0 && <span className="slot-part">なし — タップして追加</span>}
             </button>
@@ -148,7 +150,7 @@ function SlotList({
               return (
                 <div key={`${id}-${i}`} className="slot-sub">
                   <span className="slot-part">
-                    {isRoller ? `${i + 1}段目：` : ''}
+                    {isRoller ? `${i + 1}段目：` : isStay && ids.length > 1 ? `${i + 1}枚目：` : ''}
                     {p?.name ?? '（削除されたパーツ）'}
                   </span>
                   <button type="button" className="icon-btn slot-remove" aria-label={`${p?.name ?? 'パーツ'}を外す`} onClick={() => onRemove(s.key, i)}>

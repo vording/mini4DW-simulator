@@ -162,11 +162,11 @@ export const SINGLE_SLOTS: { key: SingleSlotKey; label: string; category: PartCa
   { key: 'gear', label: 'ギア', category: 'ギア' },
   { key: 'tire', label: 'タイヤ', category: 'タイヤ' },
   { key: 'battery', label: '電池', category: '電池' },
-  { key: 'frontStay', label: 'フロントステー', category: 'ステー' },
-  { key: 'rearStay', label: 'リヤステー', category: 'ステー' },
 ];
 
 export const MULTI_SLOTS: { key: MultiSlotKey; label: string }[] = [
+  { key: 'frontStays', label: 'フロントステー' },
+  { key: 'rearStays', label: 'リヤステー' },
   { key: 'frontRollers', label: 'フロントローラー' },
   { key: 'rearRollers', label: 'リヤローラー' },
   { key: 'others', label: 'その他のパーツ' },
@@ -176,7 +176,7 @@ export const MULTI_SLOTS: { key: MultiSlotKey; label: string }[] = [
 export function slotsForCategory(category: PartCategory): (SingleSlotKey | MultiSlotKey)[] {
   switch (category) {
     case 'ステー':
-      return ['frontStay', 'rearStay'];
+      return ['frontStays', 'rearStays'];
     case 'ローラー':
       return ['frontRollers', 'rearRollers'];
     default: {
@@ -197,6 +197,7 @@ export function equippedIds(slots: BuildSlots): string[] {
     const id = slots[s.key];
     if (id) ids.push(id);
   }
+  ids.push(...slots.frontStays, ...slots.rearStays);
   // ローラーは左右1組なので2個ずつ
   for (const id of slots.frontRollers) ids.push(id, id);
   for (const id of slots.rearRollers) ids.push(id, id);
@@ -208,6 +209,8 @@ export function equippedIds(slots: BuildSlots): string[] {
 export function removePartFromSlots(slots: BuildSlots, partId: string): BuildSlots {
   const next = { ...slots };
   for (const s of SINGLE_SLOTS) if (next[s.key] === partId) next[s.key] = null;
+  next.frontStays = slots.frontStays.filter((id) => id !== partId);
+  next.rearStays = slots.rearStays.filter((id) => id !== partId);
   next.frontRollers = slots.frontRollers.filter((id) => id !== partId);
   next.rearRollers = slots.rearRollers.filter((id) => id !== partId);
   next.others = slots.others.filter((id) => id !== partId);
@@ -221,8 +224,8 @@ export function emptySlots(): BuildSlots {
     gear: null,
     tire: null,
     battery: null,
-    frontStay: null,
-    rearStay: null,
+    frontStays: [],
+    rearStays: [],
     frontRollers: [],
     rearRollers: [],
     others: [],
@@ -230,16 +233,20 @@ export function emptySlots(): BuildSlots {
 }
 
 export const MAX_ROLLER_TIERS = 3;
+/** ステーを重ねられる枚数 */
+export const MAX_STAY_STACK = 3;
 
 export function isMultiSlot(key: SingleSlotKey | MultiSlotKey): key is MultiSlotKey {
-  return key === 'frontRollers' || key === 'rearRollers' || key === 'others';
+  return key === 'frontStays' || key === 'rearStays' || key === 'frontRollers' || key === 'rearRollers' || key === 'others';
 }
 
-/** パーツを装着する。単体スロットは置き換え、ローラー・その他は追加（ローラーは最大段数まで） */
+/** パーツを装着する。単体スロットは置き換え、ステー・ローラー・その他は追加（ステー・ローラーは上限まで） */
 export function equipPart(slots: BuildSlots, key: SingleSlotKey | MultiSlotKey, partId: string): BuildSlots {
   if (!isMultiSlot(key)) return { ...slots, [key]: partId };
   const list = slots[key];
   if ((key === 'frontRollers' || key === 'rearRollers') && list.length >= MAX_ROLLER_TIERS) return slots;
+  // 同じステーを同じ側に2枚重ねることはしない
+  if ((key === 'frontStays' || key === 'rearStays') && (list.length >= MAX_STAY_STACK || list.includes(partId))) return slots;
   return { ...slots, [key]: [...list, partId] };
 }
 

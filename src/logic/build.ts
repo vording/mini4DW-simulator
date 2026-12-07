@@ -201,14 +201,15 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
     const v = chassis ? specValue(chassis.spec, key) : null;
     return v === null ? { value: null, source: 'unknown' } : { value: v, source: 'auto' };
   };
-  const stayWidth = (stayId: string | null, rollerIds: string[]): number | null => {
-    const stay = get(stayId);
-    const mount = stay ? specValue(stay.spec, 'mountWidthMm') : null;
+  // ステーを重ねたときは、いちばん幅の広いステーにローラーを付けるとみなす
+  const stayWidth = (stayIds: string[], rollerIds: string[]): number | null => {
+    const mounts = stayIds.map((id) => (get(id) ? specValue(get(id)!.spec, 'mountWidthMm') : null)).filter((m): m is number => m !== null);
+    const mount = mounts.length > 0 ? Math.max(...mounts) : null;
     const diameters = rollerIds.map((id) => (get(id) ? specValue(get(id)!.spec, 'diameterMm') : null));
     if (mount === null || diameters.length === 0 || diameters.some((d) => d === null)) return null;
     return mount + Math.max(...(diameters as number[]));
   };
-  const widths = [stayWidth(s.frontStay, s.frontRollers), stayWidth(s.rearStay, s.rearRollers)].filter(
+  const widths = [stayWidth(s.frontStays, s.frontRollers), stayWidth(s.rearStays, s.rearRollers)].filter(
     (w): w is number => w !== null,
   );
   const autoWidth: Dim = widths.length > 0 ? { value: round1(Math.max(...widths)), source: 'auto' } : { value: null, source: 'unknown' };

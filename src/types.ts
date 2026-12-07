@@ -117,8 +117,9 @@ export interface BuildSlots {
   gear: ID | null;
   tire: ID | null;
   battery: ID | null;
-  frontStay: ID | null;
-  rearStay: ID | null;
+  /** 前後のステー。標準ステーの上にカーボン・FRPプレートを重ねるなど、複数付けられる */
+  frontStays: ID[];
+  rearStays: ID[];
   /** 左右1組で1要素。段数ぶん並ぶ */
   frontRollers: ID[];
   rearRollers: ID[];
@@ -126,8 +127,8 @@ export interface BuildSlots {
   others: ID[];
 }
 
-export type SingleSlotKey = 'chassis' | 'motor' | 'gear' | 'tire' | 'battery' | 'frontStay' | 'rearStay';
-export type MultiSlotKey = 'frontRollers' | 'rearRollers' | 'others';
+export type SingleSlotKey = 'chassis' | 'motor' | 'gear' | 'tire' | 'battery';
+export type MultiSlotKey = 'frontStays' | 'rearStays' | 'frontRollers' | 'rearRollers' | 'others';
 
 export interface DimensionOverrides {
   lengthMm: number | null;
