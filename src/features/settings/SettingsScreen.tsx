@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react';
-import { ScreenHeader } from '../../components/ScreenHeader';
 import { useAppData } from '../../storage/AppDataContext';
 import { exportData, exportFileName, importData } from '../../logic/backup';
 import { createDefaultData } from '../../storage/defaults';
-import { GearRatioPresetEditor, MotorPresetEditor } from './PresetEditors';
+import { Panel } from '../../components/Panel';
 
 function BackupSection() {
   const { data, replace } = useAppData();
@@ -31,15 +30,14 @@ function BackupSection() {
       return;
     }
     const d = r.data;
-    const summary = `パーツ ${d.parts.length}件・モーター ${d.motors.length}件・レギュレーション ${d.regulationSets.length}件`;
+    const summary = `パーツ ${d.parts.length}件・構成 ${d.builds.length}件・レギュレーション ${d.regulationSets.length}件`;
     if (!window.confirm(`現在のデータをすべて上書きします。よろしいですか？\n（${summary}）`)) return;
     replace(d);
-    setMessage({ kind: 'ok', text: `読み込みました（${summary}）。` });
+    setMessage({ kind: 'ok', text: `読み込みました（${summary}）。${r.migrated ? '以前の形式のファイルを変換しました。' : ''}` });
   };
 
   return (
-    <section className="card">
-      <h2 className="card-title">データのバックアップ</h2>
+    <Panel title="データのバックアップ">
       <p className="note">
         データはこのブラウザ内にだけ保存されています。機種変更やバックアップには JSON ファイルで書き出し・読み込みしてください。
       </p>
@@ -80,17 +78,29 @@ function BackupSection() {
       >
         すべてのデータを初期化
       </button>
-    </section>
+    </Panel>
   );
 }
 
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ onOpenRegulationSettings }: { onOpenRegulationSettings: () => void }) {
+  const { data } = useAppData();
   return (
     <div className="screen">
-      <ScreenHeader title="設定" onBack={onBack} />
+      <header className="lab-header">
+        <div className="lab-title">
+          <span className="lab-kicker">SETTINGS</span>
+          <h1>設定</h1>
+        </div>
+      </header>
       <div className="settings-grid">
-        <MotorPresetEditor />
-        <GearRatioPresetEditor />
+        <Panel title="レギュレーション">
+          <p className="note">
+            規定値のセット（{data.regulationSets.map((s) => s.name).join('、')}）を編集します。規定値は仮の値です。タミヤ公式の最新の競技規則で確認してください。
+          </p>
+          <button type="button" className="btn btn--outline" onClick={onOpenRegulationSettings}>
+            レギュレーション設定を開く
+          </button>
+        </Panel>
         <BackupSection />
       </div>
     </div>

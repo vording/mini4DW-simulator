@@ -8,7 +8,8 @@ import { parseNumberInput } from '../../logic/validation';
 import { newId } from '../../logic/id';
 import { NUMERIC_SPEC_KEYS, type NumericSpecKey, type RegulationSet } from '../../types';
 import { StringListEditor } from './StringListEditor';
-import { OFFICIAL_NOTICE } from './RegulationScreen';
+
+export const OFFICIAL_NOTICE = '規定値は仮の値です。タミヤ公式の最新の競技規則で確認してください。';
 
 interface Draft {
   id: string;
@@ -53,6 +54,9 @@ export function RegulationSettingsScreen({ onBack }: { onBack: () => void }) {
   const nameDup = data.regulationSets.some((s) => s.id !== draft.id && s.name === draft.name.trim());
   const allErrors = nameDup ? [...errors, '同じ名前のセットがあります'] : errors;
 
+  const motorSuggestions = data.parts.filter((p) => p.category === 'モーター').map((p) => p.name);
+  const batterySuggestions = data.parts.filter((p) => p.category === '電池').map((p) => p.name);
+
   const confirmDiscard = () => !dirty || window.confirm('保存していない変更があります。破棄しますか？');
 
   const switchTo = (set: RegulationSet) => {
@@ -66,7 +70,7 @@ export function RegulationSettingsScreen({ onBack }: { onBack: () => void }) {
     const name = base ? `${base.name}のコピー` : `新しいレギュレーション${data.regulationSets.length + 1}`;
     const set: RegulationSet = base
       ? { ...structuredClone(base), id: newId(), name }
-      : { ...defaultRegulationSet(name), id: newId() };
+      : { ...defaultRegulationSet(motorSuggestions, name), id: newId() };
     update((d) => ({ ...d, regulationSets: [...d.regulationSets, set] }));
     switchTo(set);
   };
@@ -95,14 +99,11 @@ export function RegulationSettingsScreen({ onBack }: { onBack: () => void }) {
     setDraft((d) => ({ ...d, limits: { ...d.limits, [k]: { ...d.limits[k], [which]: v } } }));
   };
 
-  const motorSuggestions = data.motors.map((m) => m.name);
-  const batterySuggestions = [
-    ...new Set(data.regulationSets.flatMap((s) => s.allowedBatteries).concat(defaultRegulationSet().allowedBatteries)),
-  ];
 
   return (
     <div className="screen">
       <ScreenHeader title="レギュレーション設定" onBack={() => confirmDiscard() && onBack()} />
+      <p className="note">使用可能なモーター・電池は、パーツの名前と一致したものがOKになります。</p>
 
       <div className="banner banner--warn" role="note">
         ⚠️ {OFFICIAL_NOTICE}

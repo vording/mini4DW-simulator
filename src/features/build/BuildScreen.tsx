@@ -1,0 +1,515 @@
+import { useMemo, useState } from 'react';
+import { Panel } from '../../components/Panel';
+import { Sheet } from '../../components/Sheet';
+import { NumberField } from '../../components/NumberField';
+import { DESKTOP_QUERY, useMediaQuery } from '../../components/useMediaQuery';
+import { useAppData } from '../../storage/AppDataContext';
+import { emptyBuild } from '../../storage/defaults';
+import { ACCEL_DISTANCE_M, computeBuildStats, toMachineSpec, type BuildStats } from '../../logic/build';
+import { checkMachine, formatLimit, SPEC_META, summarize } from '../../logic/regulation';
+import { buildScores, SCORE_AXES, weightBreakdown } from '../../logic/score';
+import { formatYen } from '../../logic/inventory';
+import { parseNumberInput } from '../../logic/validation';
+import { newId } from '../../logic/id';
+import {
+  equipPart,
+  equippedIds,
+  isMultiSlot,
+  MAX_ROLLER_TIERS,
+  MULTI_SLOTS,
+  SINGLE_SLOTS,
+  slotLabel,
+  unequip,
+} from '../../logic/parts';
+import type { DimensionOverrides, MachineBuild, Part, PartCategory } from '../../types';
+import { PartShelf, type SlotKey } from './PartShelf';
+import { MachineDiagram } from './MachineDiagram';
+import { StatTile } from './StatTile';
+import { AccelChart } from './AccelChart';
+import { RadarChart } from './RadarChart';
+import { DonutChart } from './DonutChart';
+
+const OFFICIAL_NOTICE = '規定値は仮の値です。タミヤ公式の最新の競技規則で確認してください。';
+
+const SLOT_CATEGORY: Record<SlotKey, PartCategory | 'all'> = {
+  chassis: 'シャーシ',
+  motor: 'モーター',
+  gear: 'ギア',
+  tire: 'タイヤ',
+  battery: '電池',
+  frontStay: 'ステー',
+  rearStay: 'ステー',
+  frontRollers: 'ローラー',
+  rearRollers: 'ローラー',
+  others: 'all',
+};
+
+function OverrideEditor({ build, onChange }: { build: MachineBuild; onChange: (o: DimensionOverrides, extra: number) => void }) {
+  const keys = ['lengthMm', 'widthMm', 'heightMm', 'groundClearanceMm'] as const;
+  const [draft, setDraft] = useState(() => ({
+    ...Object.fromEntries(keys.map((k) => [k, build.overrides[k] === null ? '' : String(build.overrides[k])])),
+    extra: String(build.extraWeightG),
+  }) as Record<(typeof keys)[number] | 'extra', string>);
+
+  const commit = (next: typeof draft) => {
+    setDraft(next);
+    const o = {} as DimensionOverrides;
+    for (const k of keys) {
+      const r = parseNumberInput(next[k]);
+      if (r.error) return;
+      o[k] = r.value;
+    }
+    const extra = parseNumberInput(next.extra);
+    if (extra.error) return;
+    onChange(o, extra.value ?? 0);
+  };
+
+  return (
+    <details className="add-box">
+      <summary>実測値・追加重量</summary>
+      <p className="note">空欄なら自動計算します。実際に測った値を入れると、そちらを優先します。</p>
+      <div className="spec-grid">
+        {keys.map((k) => (
+          <NumberField
+            key={k}
+            label={SPEC_META[k].label}
+            unit="mm"
+            value={draft[k]}
+            placeholder="自動"
+            onChange={(v) => commit({ ...draft, [k]: v })}
+            compact
+          />
+        ))}
+        <NumberField
+          label="追加重量（ネジ等）"
+          unit="g"
+          value={draft.extra}
+          onChange={(v) => commit({ ...draft, extra: v })}
+          compact
+        />
+      </div>
+    </details>
+  );
+}
+
+function SlotList({
+  build,
+  parts,
+  activeSlot,
+  onSelect,
+  onRemove,
+}: {
+  build: MachineBuild;
+  parts: Part[];
+  activeSlot: SlotKey | null;
+  onSelect: (k: SlotKey) => void;
+  onRemove: (k: SlotKey, index?: number) => void;
+}) {
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const own = (p: Part | undefined, need: number) =>
+    p && p.ownedQty < need ? <span className="own own--no">{p.ownedQty === 0 ? '持ってない' : `${need - p.ownedQty}個不足`}</span> : null;
+  const counts = new Map<string, number>();
+  for (const id of equippedIds(build.slots)) counts.set(id, (counts.get(id) ?? 0) + 1);
+
+  return (
+    <ul className="slot-list">
+      {SINGLE_SLOTS.map((s) => {
+        const p = byId.get(build.slots[s.key] ?? '');
+        return (
+          <li key={s.key} className={`slot${activeSlot === s.key ? ' is-active' : ''}${p ? '' : ' is-empty'}`}>
+            <button type="button" className="slot-main" onClick={() => onSelect(s.key)}>
+              <span className="slot-label">{s.label}</span>
+              <span className="slot-part">{p ? p.name : '未装着 — タップして選ぶ'}</span>
+              {own(p, counts.get(p?.id ?? '') ?? 0)}
+            </button>
+            {p && (
+              <button type="button" className="icon-btn slot-remove" aria-label={`${s.label}を外す`} onClick={() => onRemove(s.key)}>
+                ✕
+              </button>
+            )}
+          </li>
+        );
+      })}
+      {MULTI_SLOTS.map((s) => {
+        const ids = build.slots[s.key];
+        const isRoller = s.key !== 'others';
+        return (
+          <li key={s.key} className={`slot slot--multi${activeSlot === s.key ? ' is-active' : ''}${ids.length ? '' : ' is-empty'}`}>
+            <button type="button" className="slot-main" onClick={() => onSelect(s.key)}>
+              <span className="slot-label">
+                {s.label}
+                {isRoller && `（${ids.length}/${MAX_ROLLER_TIERS}段・${ids.length * 2}個）`}
+              </span>
+              {ids.length === 0 && <span className="slot-part">なし — タップして追加</span>}
+            </button>
+            {ids.map((id, i) => {
+              const p = byId.get(id);
+              return (
+                <div key={`${id}-${i}`} className="slot-sub">
+                  <span className="slot-part">
+                    {isRoller ? `${i + 1}段目：` : ''}
+                    {p?.name ?? '（削除されたパーツ）'}
+                  </span>
+                  {own(p, counts.get(id) ?? 0)}
+                  <button type="button" className="icon-btn slot-remove" aria-label={`${p?.name ?? 'パーツ'}を外す`} onClick={() => onRemove(s.key, i)}>
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Hub({ children, stats }: { children: React.ReactNode; stats: BuildStats }) {
+  return (
+    <div className="hub">
+      <svg className="hub-rings" viewBox="0 0 400 400" aria-hidden>
+        <defs>
+          <radialGradient id="hubGlow">
+            <stop offset="0%" stopColor="rgba(34,211,238,0.25)" />
+            <stop offset="70%" stopColor="rgba(34,211,238,0.03)" />
+            <stop offset="100%" stopColor="rgba(34,211,238,0)" />
+          </radialGradient>
+        </defs>
+        <circle cx="200" cy="200" r="195" fill="url(#hubGlow)" />
+        <g className="ring ring--1">
+          <circle cx="200" cy="200" r="188" strokeDasharray="4 10" />
+        </g>
+        <g className="ring ring--2">
+          <circle cx="200" cy="200" r="170" strokeDasharray="120 40 20 40" />
+        </g>
+        <g className="ring ring--3">
+          <circle cx="200" cy="200" r="152" strokeDasharray="2 6" />
+          <circle cx="200" cy="48" r="4" className="ring-dot" />
+        </g>
+      </svg>
+      <div className="hub-content">{children}</div>
+      <div className="hub-readout">
+        <span>{stats.topSpeedKmh === null ? '—' : stats.topSpeedKmh.toFixed(1)}</span>
+        <small>km/h</small>
+      </div>
+    </div>
+  );
+}
+
+export function BuildScreen() {
+  const { data, update } = useAppData();
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const [activeSlot, setActiveSlot] = useState<SlotKey | null>(null);
+  const [shelfCategory, setShelfCategory] = useState<PartCategory | 'all'>('all');
+  const [sheetSlot, setSheetSlot] = useState<SlotKey | null>(null);
+
+  const build = data.builds.find((b) => b.id === data.editingBuildId) ?? data.builds[0];
+  const baseBuild = data.baseBuildId && data.baseBuildId !== build.id ? data.builds.find((b) => b.id === data.baseBuildId) ?? null : null;
+  const regSet = data.regulationSets.find((s) => s.id === data.activeRegulationSetId) ?? data.regulationSets[0];
+
+  const stats = useMemo(() => computeBuildStats(build, data.parts), [build, data.parts]);
+  const baseStats = useMemo(() => (baseBuild ? computeBuildStats(baseBuild, data.parts) : null), [baseBuild, data.parts]);
+  const checks = checkMachine(toMachineSpec(stats), regSet);
+  const checkSum = summarize(checks);
+  const baseCheckSum = baseStats ? summarize(checkMachine(toMachineSpec(baseStats), regSet)) : null;
+  const scores = buildScores(stats, checkSum, equippedIds(build.slots).length);
+  const baseScores = baseStats && baseBuild && baseCheckSum ? buildScores(baseStats, baseCheckSum, equippedIds(baseBuild.slots).length) : null;
+  const breakdown = weightBreakdown(build, data.parts);
+
+  const setBuild = (fn: (b: MachineBuild) => MachineBuild) =>
+    update((d) => ({ ...d, builds: d.builds.map((b) => (b.id === build.id ? fn(b) : b)) }));
+
+  const onEquip = (part: Part, slot: SlotKey) => {
+    setBuild((b) => ({ ...b, slots: equipPart(b.slots, slot, part.id) }));
+    if (!isMultiSlot(slot)) setSheetSlot(null);
+  };
+  const onRemove = (slot: SlotKey, index?: number) => setBuild((b) => ({ ...b, slots: unequip(b.slots, slot, index) }));
+  const selectSlot = (slot: SlotKey) => {
+    setActiveSlot(slot);
+    if (isDesktop) setShelfCategory(SLOT_CATEGORY[slot]);
+    else setSheetSlot(slot);
+  };
+
+  const addBuild = (copy: boolean) => {
+    const name = window.prompt('新しい構成の名前', copy ? `${build.name}のコピー` : `構成${data.builds.length + 1}`);
+    if (!name?.trim()) return;
+    const nb: MachineBuild = copy ? { ...structuredClone(build), id: newId(), name: name.trim() } : emptyBuild(name.trim());
+    update((d) => ({
+      ...d,
+      builds: [...d.builds, nb],
+      editingBuildId: nb.id,
+      // 複製したら元の構成を比較ベースにする
+      baseBuildId: copy ? build.id : d.baseBuildId,
+    }));
+  };
+  const renameBuild = () => {
+    const name = window.prompt('構成の名前', build.name);
+    if (name?.trim()) setBuild((b) => ({ ...b, name: name.trim() }));
+  };
+  const deleteBuild = () => {
+    if (data.builds.length <= 1 || !window.confirm(`構成「${build.name}」を削除しますか？`)) return;
+    update((d) => {
+      const rest = d.builds.filter((b) => b.id !== build.id);
+      return {
+        ...d,
+        builds: rest,
+        editingBuildId: rest[0].id,
+        baseBuildId: d.baseBuildId === build.id || d.baseBuildId === rest[0].id ? null : d.baseBuildId,
+      };
+    });
+  };
+
+  const shelf = (
+    <PartShelf
+      parts={data.parts}
+      slots={build.slots}
+      onEquip={onEquip}
+      category={shelfCategory}
+      onCategoryChange={(c) => {
+        setShelfCategory(c);
+        setActiveSlot(null);
+      }}
+    />
+  );
+
+  const b = baseStats;
+  return (
+    <div className="screen lab">
+      <header className="lab-header">
+        <div className="lab-title">
+          <span className="lab-kicker">MACHINE LAB</span>
+          <h1>マシン試作</h1>
+        </div>
+        <div className="lab-selectors">
+          <label className="field field--inline">
+            <span>試作する構成</span>
+            <select value={build.id} onChange={(e) => update((d) => ({ ...d, editingBuildId: e.target.value }))}>
+              {data.builds.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field field--inline">
+            <span>比べるベース</span>
+            <select
+              value={baseBuild?.id ?? ''}
+              onChange={(e) => update((d) => ({ ...d, baseBuildId: e.target.value || null }))}
+            >
+              <option value="">比較しない</option>
+              {data.builds
+                .filter((x) => x.id !== build.id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <div className="row-gap row-wrap">
+            <button type="button" className="btn btn--sm btn--outline" onClick={() => addBuild(true)}>
+              複製して試す
+            </button>
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => addBuild(false)}>
+              新規
+            </button>
+            <button type="button" className="btn btn--sm btn--ghost" onClick={renameBuild}>
+              名前変更
+            </button>
+            <button type="button" className="btn btn--sm btn--ghost btn--danger" onClick={deleteBuild} disabled={data.builds.length <= 1}>
+              削除
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="lab-grid">
+        {isDesktop && (
+          <Panel title="パーツ棚" className="lab-shelf">
+            {shelf}
+          </Panel>
+        )}
+
+        <div className="lab-center">
+          <Panel title={build.name} right={<span className="muted small">図やスロットを押すとパーツを選べます</span>}>
+            <Hub stats={stats}>
+              <MachineDiagram
+                build={build}
+                parts={data.parts}
+                stats={stats}
+                maxWidthMm={regSet.limits.widthMm.max}
+                maxLengthMm={regSet.limits.lengthMm.max}
+                onSlotClick={selectSlot}
+                activeSlot={activeSlot}
+              />
+            </Hub>
+          </Panel>
+          <Panel title="装着パーツ">
+            <SlotList build={build} parts={data.parts} activeSlot={activeSlot} onSelect={selectSlot} onRemove={onRemove} />
+            <OverrideEditor
+              key={build.id}
+              build={build}
+              onChange={(overrides, extraWeightG) => setBuild((x) => ({ ...x, overrides, extraWeightG }))}
+            />
+          </Panel>
+        </div>
+
+        <div className="lab-results">
+          <Panel title="性能">
+            <div className="stat-grid">
+              <StatTile label="理論最高速" value={stats.topSpeedKmh} unit="km/h" base={b?.topSpeedKmh} better="up" accent />
+              <StatTile
+                label={`${ACCEL_DISTANCE_M}m 到達（目安）`}
+                value={stats.accel?.timeToDistance ?? null}
+                unit="秒"
+                digits={2}
+                base={b?.accel?.timeToDistance}
+                better="down"
+                accent
+              />
+              <StatTile
+                label={`${ACCEL_DISTANCE_M}m 地点の速度`}
+                value={stats.accel?.speedAtDistance != null ? stats.accel.speedAtDistance * 3.6 : null}
+                unit="km/h"
+                base={b?.accel?.speedAtDistance != null ? b.accel.speedAtDistance * 3.6 : null}
+                better="up"
+              />
+              <StatTile label="総重量" value={stats.weightG > 0 ? stats.weightG : null} unit="g" base={b ? b.weightG : null} better="down" />
+              <StatTile label="全幅" value={stats.dims.widthMm.value} unit="mm" base={b?.dims.widthMm.value} />
+              <StatTile label="ローラー" value={stats.rollerCount} unit="個" digits={0} base={b?.rollerCount} />
+            </div>
+            {stats.accel?.cannotStart && <p className="banner banner--error">駆動力が抵抗に負けて発進できない計算です（トルク・重量を確認してください）。</p>}
+            {stats.warnings.length > 0 && (
+              <ul className="warn-list">
+                {stats.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel title="加速シミュレーション（目安）">
+            <AccelChart
+              distanceM={ACCEL_DISTANCE_M}
+              series={[
+                ...(baseBuild && b ? [{ label: baseBuild.name, result: b.accel, className: 's-base' }] : []),
+                { label: build.name, result: stats.accel, className: 's-main' },
+              ]}
+            />
+            <p className="note">
+              モーターの回転数・トルク、ギア比、タイヤ径、重量、電池の電圧から計算した直線{ACCEL_DISTANCE_M}mの理論値です。
+              スリップやコースの起伏は含みません。
+            </p>
+          </Panel>
+
+          <div className="lab-pair">
+            <Panel title="バランス">
+              <RadarChart
+                axes={[...SCORE_AXES]}
+                series={[
+                  ...(baseScores && baseBuild ? [{ label: baseBuild.name, values: baseScores, className: 's-base' }] : []),
+                  { label: build.name, values: scores, className: 's-main' },
+                ]}
+              />
+            </Panel>
+            <Panel title="重量内訳">
+              {breakdown.length > 0 ? (
+                <DonutChart items={breakdown} unit="g" center={`${stats.weightG}g`} />
+              ) : (
+                <p className="note">重量のわかるパーツが装着されていません。</p>
+              )}
+            </Panel>
+          </div>
+
+          <Panel
+            title="車検"
+            right={
+              <select
+                className="select-sm"
+                aria-label="使用するレギュレーション"
+                value={regSet.id}
+                onChange={(e) => update((d) => ({ ...d, activeRegulationSetId: e.target.value }))}
+              >
+                {data.regulationSets.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            }
+          >
+            <div className={`summary summary--${checkSum.ng > 0 ? 'ng' : checkSum.allOk ? 'ok' : 'pending'}`}>
+              {checkSum.ng > 0 ? `NG ${checkSum.ng}件` : checkSum.allOk ? 'すべてOK' : `${checkSum.pending}項目が不明`}
+              <span className="summary-sub">
+                OK {checkSum.ok} / NG {checkSum.ng} / 不明 {checkSum.pending}
+              </span>
+            </div>
+            <ul className="check-list check-list--compact">
+              {checks.map((r) => (
+                <li key={r.key} className={`check-item check-item--${r.status}`}>
+                  <span className={`badge badge--${r.status}`}>{r.status === 'ok' ? 'OK' : r.status === 'ng' ? 'NG' : '不明'}</span>
+                  <div className="check-main">
+                    <div className="check-label">
+                      {r.label}
+                      <span className="check-value">{r.value ? `${r.value}${r.unit ?? ''}` : '—'}</span>
+                    </div>
+                    <div className="check-limit">
+                      規定：{r.key === 'motor' || r.key === 'battery' ? '使用可能リスト' : formatLimit(regSet.limits[r.key], SPEC_META[r.key].unit)}
+                    </div>
+                    {r.status !== 'ok' && r.reason && <div className="check-reason">{r.reason}</div>}
+                  </div>
+                  {r.status === 'ng' && r.excess !== undefined && (
+                    <span className="excess">
+                      {r.excess > 0 ? '+' : ''}
+                      {r.excess}
+                      {r.unit}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="note">⚠️ {OFFICIAL_NOTICE}</p>
+          </Panel>
+
+          <Panel title="この構成に足りないパーツ">
+            {stats.missing.length === 0 ? (
+              <p className="note">すべて手持ちのパーツで組めます。</p>
+            ) : (
+              <>
+                <ul className="missing-list">
+                  {stats.missing.map((m) => (
+                    <li key={m.part.id}>
+                      <span>{m.part.name}</span>
+                      <span className="muted">
+                        {m.shortage}個不足
+                        {m.part.unitPrice !== null && ` / ${formatYen(m.part.unitPrice * m.shortage)}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="missing-total">
+                  そろえる費用 <strong>{formatYen(stats.missingCost)}</strong>
+                  {stats.missingUnpriced > 0 && <span className="warn-text">（単価未入力 {stats.missingUnpriced}件を除く）</span>}
+                </div>
+              </>
+            )}
+          </Panel>
+        </div>
+      </div>
+
+      {!isDesktop && sheetSlot && (
+        <Sheet title={`${slotLabel(sheetSlot)}を選ぶ`} onClose={() => setSheetSlot(null)}>
+          <PartShelf
+            parts={data.parts}
+            slots={build.slots}
+            onEquip={onEquip}
+            targetSlot={sheetSlot === 'others' ? null : sheetSlot}
+            category={sheetSlot === 'others' ? shelfCategory : SLOT_CATEGORY[sheetSlot]}
+            onCategoryChange={setShelfCategory}
+          />
+        </Sheet>
+      )}
+    </div>
+  );
+}

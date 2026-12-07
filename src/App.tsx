@@ -1,49 +1,51 @@
 import { useState } from 'react';
 import { useAppData } from './storage/AppDataContext';
-import { SpeedScreen } from './features/speed/SpeedScreen';
-import { RegulationScreen } from './features/regulation/RegulationScreen';
-import { RegulationSettingsScreen } from './features/regulation/RegulationSettingsScreen';
+import { Starfield } from './components/Starfield';
+import { BuildScreen } from './features/build/BuildScreen';
 import { InventoryScreen } from './features/inventory/InventoryScreen';
+import { RpmScreen } from './features/rpm/RpmScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
+import { RegulationSettingsScreen } from './features/regulation/RegulationSettingsScreen';
 
-export type Tab = 'speed' | 'regulation' | 'inventory';
-export type SubScreen = 'settings' | 'regulationSettings' | null;
+export type Tab = 'build' | 'parts' | 'rpm' | 'settings';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'speed', label: '速度計算', icon: '⚡' },
-  { id: 'regulation', label: '車検', icon: '✅' },
-  { id: 'inventory', label: 'パーツ', icon: '🧰' },
+  { id: 'build', label: '試作', icon: '🏎️' },
+  { id: 'parts', label: 'パーツ', icon: '🧰' },
+  { id: 'rpm', label: '回転数', icon: '🎙️' },
+  { id: 'settings', label: '設定', icon: '⚙️' },
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('speed');
-  const [sub, setSub] = useState<SubScreen>(null);
+  const [tab, setTab] = useState<Tab>('build');
+  const [regSettings, setRegSettings] = useState(false);
   const { warning, dismissWarning } = useAppData();
 
-  const openSettings = () => setSub('settings');
-  const back = () => setSub(null);
-
   let content;
-  if (sub === 'settings') content = <SettingsScreen onBack={back} />;
-  else if (sub === 'regulationSettings') content = <RegulationSettingsScreen onBack={back} />;
-  else if (tab === 'speed') content = <SpeedScreen onOpenSettings={openSettings} />;
-  else if (tab === 'regulation')
-    content = <RegulationScreen onOpenRegulationSettings={() => setSub('regulationSettings')} />;
-  else content = <InventoryScreen />;
+  if (tab === 'settings' && regSettings) content = <RegulationSettingsScreen onBack={() => setRegSettings(false)} />;
+  else if (tab === 'build') content = <BuildScreen />;
+  else if (tab === 'parts') content = <InventoryScreen />;
+  else if (tab === 'rpm') content = <RpmScreen />;
+  else content = <SettingsScreen onOpenRegulationSettings={() => setRegSettings(true)} />;
 
   return (
     <div className="app">
+      <Starfield />
       <nav className="tabbar" aria-label="機能の切り替え">
-        <div className="tabbar-brand">ミニ四駆<br />レース準備</div>
+        <div className="tabbar-brand">
+          <span className="brand-mark" aria-hidden />
+          MINI 4WD
+          <small>RACE LAB</small>
+        </div>
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
-            className={`tab${tab === t.id && sub === null ? ' is-active' : ''}`}
-            aria-current={tab === t.id && sub === null ? 'page' : undefined}
+            className={`tab${tab === t.id ? ' is-active' : ''}`}
+            aria-current={tab === t.id ? 'page' : undefined}
             onClick={() => {
               setTab(t.id);
-              setSub(null);
+              setRegSettings(false);
               window.scrollTo(0, 0);
             }}
           >
@@ -53,27 +55,19 @@ export default function App() {
             <span className="tab-label">{t.label}</span>
           </button>
         ))}
-        <button
-          type="button"
-          className={`tab tab--settings${sub === 'settings' ? ' is-active' : ''}`}
-          onClick={openSettings}
-        >
-          <span className="tab-icon" aria-hidden>
-            ⚙️
-          </span>
-          <span className="tab-label">設定</span>
-        </button>
       </nav>
       <main className="main">
         {warning && (
-          <div className="banner banner--error" role="alert">
+          <div className="banner banner--warn app-warning" role="alert">
             <span>{warning}</span>
             <button type="button" className="icon-btn" onClick={dismissWarning} aria-label="閉じる">
               ✕
             </button>
           </div>
         )}
-        {content}
+        <div className="screen-anim" key={`${tab}-${regSettings}`}>
+          {content}
+        </div>
       </main>
     </div>
   );

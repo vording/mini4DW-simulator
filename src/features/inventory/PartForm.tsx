@@ -4,19 +4,12 @@ import { NumberField } from '../../components/NumberField';
 import { Stepper } from '../../components/Stepper';
 import { parseNumberInput } from '../../logic/validation';
 import { newId } from '../../logic/id';
-import {
-  PART_CATEGORIES,
-  PART_MATERIALS,
-  PART_STATUS_LABEL,
-  type Part,
-  type PartCategory,
-  type PartMaterial,
-  type PartStatus,
-} from '../../types';
+import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, specValue } from '../../logic/parts';
+import { PART_CATEGORIES, PART_MATERIALS, type Part, type PartCategory, type PartMaterial, type PartSpec } from '../../types';
 
 interface Props {
   part: Part | null;
-  defaults: { category: PartCategory; status: PartStatus };
+  defaultCategory: PartCategory;
   onSave: (part: Part) => void;
   onDelete?: (part: Part) => void;
   onClose: () => void;
@@ -24,36 +17,48 @@ interface Props {
 
 const QTY_OPT = { integer: true, max: 9999 } as const;
 const PRICE_OPT = { integer: true, max: 9_999_999 } as const;
+const WEIGHT_OPT = { max: 1000 } as const;
+const str = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n));
 
-export function PartForm({ part, defaults, onSave, onDelete, onClose }: Props) {
+export function PartForm({ part, defaultCategory, onSave, onDelete, onClose }: Props) {
   const [name, setName] = useState(part?.name ?? '');
-  const [category, setCategory] = useState<PartCategory>(part?.category ?? defaults.category);
+  const [category, setCategory] = useState<PartCategory>(part?.category ?? defaultCategory);
   const [material, setMaterial] = useState<PartMaterial>(part?.material ?? '');
-  const [status, setStatus] = useState<PartStatus>(part?.status ?? defaults.status);
-  const [quantity, setQuantity] = useState(String(part?.quantity ?? 1));
-  const [unitPrice, setUnitPrice] = useState(part?.unitPrice != null ? String(part.unitPrice) : '');
+  const [ownedQty, setOwnedQty] = useState(String(part?.ownedQty ?? 1));
+  const [unitPrice, setUnitPrice] = useState(str(part?.unitPrice));
+  const [weight, setWeight] = useState(str(part?.weightG));
+  const [specText, setSpecText] = useState<Record<string, string>>(() =>
+    Object.fromEntries(SPEC_FIELDS[part?.spec.kind ?? 'none'].map((f) => [f.key, str(part ? specValue(part.spec, f.key) : null)])),
+  );
   const [memo, setMemo] = useState(part?.memo ?? '');
   const [submitted, setSubmitted] = useState(false);
 
-  const qty = parseNumberInput(quantity, QTY_OPT);
+  const kind = SPEC_KIND_BY_CATEGORY[category];
+  const fields = SPEC_FIELDS[kind];
+  const qty = parseNumberInput(ownedQty, QTY_OPT);
   const price = parseNumberInput(unitPrice, PRICE_OPT);
+  const w = parseNumberInput(weight, WEIGHT_OPT);
+  const specParsed = fields.map((f) => ({ f, r: parseNumberInput(specText[f.key] ?? '', { integer: f.integer, exclusiveMin: f.exclusiveMin }) }));
   const nameError = name.trim() === '' ? 'パーツ名を入力してください' : undefined;
-  const qtyError = qty.error ?? (qty.value === null ? '数量を入力してください' : undefined);
-  const hasError = !!(nameError || qtyError || price.error);
-  const qtyLabel = status === 'owned' ? '所持数' : '購入数';
+  const qtyError = qty.error ?? (qty.value === null ? '所持数を入力してください（持ってなければ0）' : undefined);
+  const hasError = !!(nameError || qtyError || price.error || w.error || specParsed.some((s) => s.r.error));
 
   const submit = () => {
     setSubmitted(true);
     if (hasError || qty.value === null) return;
+    const spec = emptySpec(kind) as unknown as Record<string, unknown>;
+    for (const { f, r } of specParsed) spec[f.key] = r.value;
     onSave({
       id: part?.id ?? newId(),
       name: name.trim(),
       category,
       material,
-      status,
-      quantity: qty.value,
+      ownedQty: qty.value,
       unitPrice: price.value,
+      weightG: w.value,
+      spec: spec as unknown as PartSpec,
       memo: memo.trim(),
+      builtin: part?.builtin ?? false,
       updatedAt: new Date().toISOString(),
     });
   };
@@ -100,24 +105,6 @@ export function PartForm({ part, defaults, onSave, onDelete, onClose }: Props) {
           {submitted && nameError && <p className="field-error">{nameError}</p>}
         </div>
 
-        <div className="field span-2">
-          <span className="label">状態</span>
-          <div className="segmented" role="radiogroup" aria-label="状態">
-            {(Object.keys(PART_STATUS_LABEL) as PartStatus[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="radio"
-                aria-checked={status === s}
-                className={`segment${status === s ? ' is-active' : ''}`}
-                onClick={() => setStatus(s)}
-              >
-                {PART_STATUS_LABEL[s]}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="field">
           <label htmlFor="part-category">カテゴリ</label>
           <select id="part-category" value={category} onChange={(e) => setCategory(e.target.value as PartCategory)}>
@@ -139,32 +126,44 @@ export function PartForm({ part, defaults, onSave, onDelete, onClose }: Props) {
 
         <div className="field">
           <NumberField
-            label={qtyLabel}
+            label="所持数（0＝持ってない）"
             unit="個"
-            value={quantity}
+            value={ownedQty}
             options={QTY_OPT}
-            onChange={setQuantity}
+            onChange={setOwnedQty}
             error={submitted || qty.error ? qtyError : undefined}
           />
-          <Stepper
-            label={qtyLabel}
-            value={qty.value ?? 0}
-            onChange={(n) => setQuantity(String(Math.max(0, n)))}
-          />
+          <Stepper label="所持数" value={qty.value ?? 0} onChange={(n) => setOwnedQty(String(Math.max(0, n)))} />
         </div>
 
-        <NumberField
-          label="単価（任意）"
-          unit="円"
-          value={unitPrice}
-          options={PRICE_OPT}
-          onChange={setUnitPrice}
-          placeholder="例: 660"
-        />
+        <div className="field">
+          <NumberField label="単価（任意）" unit="円" value={unitPrice} options={PRICE_OPT} onChange={setUnitPrice} placeholder="例: 660" />
+          <NumberField label="重量" unit="g" value={weight} options={WEIGHT_OPT} onChange={setWeight} placeholder="例: 2.5" />
+        </div>
+
+        {fields.length > 0 && (
+          <fieldset className="spec-fieldset span-2">
+            <legend>スペック（シミュレーションに使います）</legend>
+            <div className="spec-grid">
+              {specParsed.map(({ f }) => (
+                <div key={f.key}>
+                  <NumberField
+                    label={f.label}
+                    unit={f.unit}
+                    value={specText[f.key] ?? ''}
+                    options={{ integer: f.integer, exclusiveMin: f.exclusiveMin }}
+                    onChange={(v) => setSpecText({ ...specText, [f.key]: v })}
+                  />
+                  {f.hint && <p className="hint">{f.hint}</p>}
+                </div>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <div className="field span-2">
           <label htmlFor="part-memo">メモ</label>
-          <textarea id="part-memo" rows={3} value={memo} onChange={(e) => setMemo(e.target.value)} />
+          <textarea id="part-memo" rows={2} value={memo} onChange={(e) => setMemo(e.target.value)} />
         </div>
       </form>
     </Sheet>

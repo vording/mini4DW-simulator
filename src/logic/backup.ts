@@ -1,5 +1,17 @@
-import type { AppData, NumericLimit, Part, RegulationSet, SpeedCondition } from '../types';
+import type {
+  AppData,
+  BuildSlots,
+  MachineBuild,
+  NumericLimit,
+  Part,
+  PartSpec,
+  RegulationSet,
+  RpmMeasurement,
+} from '../types';
 import { NUMERIC_SPEC_KEYS, PART_CATEGORIES, PART_MATERIALS, SCHEMA_VERSION } from '../types';
+import { createDefaultData, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
+import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, specForCategory } from './parts';
+import { newId } from './id';
 
 export const EXPORT_APP_ID = 'mini4wd-race-prep';
 
@@ -19,7 +31,7 @@ export function exportFileName(now = new Date()): string {
   return `mini4wd-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
 }
 
-export type ImportResult = { ok: true; data: AppData } | { ok: false; error: string };
+export type ImportResult = { ok: true; data: AppData; migrated?: boolean } | { ok: false; error: string };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -27,6 +39,7 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isNonNegNum = (v: unknown): v is number => isNum(v) && v >= 0;
 const isNumOrNull = (v: unknown): v is number | null => v === null || isNonNegNum(v);
+const isIdOrNull = (v: unknown): v is string | null => v === null || isStr(v);
 
 class ValidationError extends Error {}
 function assert(cond: boolean, msg: string): asserts cond {
@@ -53,87 +66,208 @@ function checkRegulationSet(v: unknown, i: number): RegulationSet {
   return { id: v.id, name: v.name, limits, allowedMotors: motors as string[], allowedBatteries: batteries as string[] };
 }
 
-function checkCondition(v: unknown, i: number): SpeedCondition {
-  const w = `比較条件[${i + 1}]`;
-  assert(
-    isObj(v) && isStr(v.id) && isStr(v.label) && (v.motorId === null || isStr(v.motorId)) &&
-      isStr(v.rpm) && isStr(v.gearRatio) && isStr(v.tireDiameterMm),
-    `${w} の形式が不正です`,
-  );
-  return {
-    id: v.id,
-    label: v.label,
-    motorId: v.motorId as string | null,
-    rpm: v.rpm,
-    gearRatio: v.gearRatio,
-    tireDiameterMm: v.tireDiameterMm,
-  };
+function checkSpec(v: unknown, category: Part['category'], w: string): PartSpec {
+  const kind = SPEC_KIND_BY_CATEGORY[category];
+  assert(isObj(v) && v.kind === kind, `${w} のスペックの種類が不正です`);
+  const spec = emptySpec(kind) as unknown as Record<string, unknown>;
+  for (const f of SPEC_FIELDS[kind]) {
+    const val = v[f.key];
+    assert(isNumOrNull(val), `${w} のスペック（${f.label}）が不正です`);
+    spec[f.key] = val;
+  }
+  return spec as unknown as PartSpec;
 }
 
 function checkPart(v: unknown, i: number): Part {
   const w = `パーツ[${i + 1}]`;
   assert(isObj(v) && isStr(v.id) && isStr(v.name) && v.name.trim() !== '', `${w} の名前が不正です`);
   assert((PART_CATEGORIES as readonly unknown[]).includes(v.category), `${w} のカテゴリが不正です`);
+  const category = v.category as Part['category'];
   assert(v.material === '' || (PART_MATERIALS as readonly unknown[]).includes(v.material), `${w} の素材が不正です`);
-  assert(isNonNegNum(v.quantity) && Number.isInteger(v.quantity), `${w} の数量が不正です`);
+  assert(isNonNegNum(v.ownedQty) && Number.isInteger(v.ownedQty), `${w} の所持数が不正です`);
   assert(isNumOrNull(v.unitPrice), `${w} の単価が不正です`);
-  assert(v.status === 'owned' || v.status === 'toBuy', `${w} の状態が不正です`);
+  assert(isNumOrNull(v.weightG), `${w} の重量が不正です`);
   return {
     id: v.id,
     name: v.name,
-    category: v.category as Part['category'],
+    category,
     material: v.material as Part['material'],
-    quantity: v.quantity,
+    ownedQty: v.ownedQty,
     unitPrice: v.unitPrice as number | null,
+    weightG: v.weightG as number | null,
+    spec: checkSpec(v.spec, category, w),
     memo: isStr(v.memo) ? v.memo : '',
-    status: v.status,
+    builtin: v.builtin === true,
     updatedAt: isStr(v.updatedAt) ? v.updatedAt : new Date().toISOString(),
   };
 }
 
-/** AppData として検証する（localStorage の読み込みにも使う） */
+function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
+  const w = `マシン構成[${i + 1}]`;
+  assert(isObj(v) && isStr(v.id) && isStr(v.name) && isObj(v.slots), `${w} の形式が不正です`);
+  const s = v.slots as Obj;
+  const single = (k: keyof BuildSlots): string | null => {
+    const id = s[k];
+    assert(isIdOrNull(id), `${w}.${k} が不正です`);
+    return id !== null && partIds.has(id) ? id : null; // 存在しないパーツは外す
+  };
+  const multi = (k: keyof BuildSlots): string[] => {
+    const list = arr(s[k], `${w}.${k}`);
+    assert(list.every(isStr), `${w}.${k} が不正です`);
+    return (list as string[]).filter((id) => partIds.has(id));
+  };
+  const o = isObj(v.overrides) ? v.overrides : {};
+  const ov = (k: string) => {
+    assert(o[k] === undefined || isNumOrNull(o[k]), `${w} の実測値が不正です`);
+    return (o[k] ?? null) as number | null;
+  };
+  assert(isNonNegNum(v.extraWeightG), `${w} の追加重量が不正です`);
+  return {
+    id: v.id,
+    name: v.name,
+    slots: {
+      chassis: single('chassis'),
+      motor: single('motor'),
+      gear: single('gear'),
+      tire: single('tire'),
+      battery: single('battery'),
+      frontStay: single('frontStay'),
+      rearStay: single('rearStay'),
+      frontRollers: multi('frontRollers'),
+      rearRollers: multi('rearRollers'),
+      others: multi('others'),
+    },
+    extraWeightG: v.extraWeightG,
+    overrides: {
+      lengthMm: ov('lengthMm'),
+      widthMm: ov('widthMm'),
+      heightMm: ov('heightMm'),
+      groundClearanceMm: ov('groundClearanceMm'),
+    },
+    memo: isStr(v.memo) ? v.memo : '',
+  };
+}
+
+function checkMeasurement(v: unknown, i: number): RpmMeasurement {
+  const w = `回転数の記録[${i + 1}]`;
+  assert(
+    isObj(v) && isStr(v.id) && isIdOrNull(v.partId) && isNonNegNum(v.frequencyHz) && isNonNegNum(v.rpm) &&
+      isNum(v.multiplier) && v.multiplier > 0 && isStr(v.measuredAt),
+    `${w} の形式が不正です`,
+  );
+  return {
+    id: v.id,
+    partId: v.partId as string | null,
+    label: isStr(v.label) ? v.label : '',
+    frequencyHz: v.frequencyHz,
+    multiplier: v.multiplier,
+    rpm: v.rpm,
+    measuredAt: v.measuredAt,
+    memo: isStr(v.memo) ? v.memo : '',
+  };
+}
+
+function validateV2(d: Obj): AppData {
+  const parts = arr(d.parts, 'parts').map(checkPart);
+  const partIds = new Set(parts.map((p) => p.id));
+  const builds = arr(d.builds, 'builds').map((b, i) => checkBuild(b, i, partIds));
+  assert(builds.length >= 1, 'マシン構成が1つもありません');
+  const regulationSets = arr(d.regulationSets, 'regulationSets').map(checkRegulationSet);
+  assert(regulationSets.length >= 1, 'レギュレーション設定が1つもありません');
+  const has = <T extends { id: string }>(list: T[], id: unknown) => isStr(id) && list.some((x) => x.id === id);
+  const rs = isObj(d.rpmSettings) ? d.rpmSettings : {};
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    parts,
+    builds,
+    editingBuildId: has(builds, d.editingBuildId) ? (d.editingBuildId as string) : builds[0].id,
+    baseBuildId: has(builds, d.baseBuildId) ? (d.baseBuildId as string) : null,
+    regulationSets,
+    activeRegulationSetId: has(regulationSets, d.activeRegulationSetId)
+      ? (d.activeRegulationSetId as string)
+      : regulationSets[0].id,
+    rpmMeasurements: arr(d.rpmMeasurements ?? [], 'rpmMeasurements').map(checkMeasurement),
+    rpmSettings: {
+      multiplier: isNum(rs.multiplier) && rs.multiplier > 0 ? rs.multiplier : DEFAULT_RPM_SETTINGS.multiplier,
+      durationSec: isNum(rs.durationSec) && rs.durationSec > 0 ? rs.durationSec : DEFAULT_RPM_SETTINGS.durationSec,
+    },
+  };
+}
+
+/**
+ * 旧形式（v1：所持/欲しい・モータープリセット）から変換する。
+ * - 「所持」のパーツは所持数をそのまま、「買う」のパーツは所持数 0 にする
+ * - モータープリセットはモーターパーツに統合（同名の仮データがあれば回転数を上書き）
+ * - レギュレーション設定は引き継ぐ。速度計算の入力・機体諸元は破棄
+ */
+function migrateV1(d: Obj): AppData {
+  const fresh = createDefaultData();
+  const parts: Part[] = [...fresh.parts];
+
+  for (const [i, raw] of arr(d.parts ?? [], 'parts').entries()) {
+    const w = `パーツ[${i + 1}]`;
+    assert(isObj(raw) && isStr(raw.name) && raw.name.trim() !== '', `${w} の名前が不正です`);
+    const category = (PART_CATEGORIES as readonly unknown[]).includes(raw.category)
+      ? (raw.category as Part['category'])
+      : 'その他';
+    const qty = isNonNegNum(raw.quantity) ? Math.floor(raw.quantity) : 0;
+    parts.push({
+      id: isStr(raw.id) ? raw.id : newId(),
+      name: raw.name,
+      category,
+      material: (PART_MATERIALS as readonly unknown[]).includes(raw.material) ? (raw.material as Part['material']) : '',
+      ownedQty: raw.status === 'owned' ? qty : 0,
+      unitPrice: isNumOrNull(raw.unitPrice) ? raw.unitPrice : null,
+      weightG: null,
+      spec: specForCategory(category),
+      memo: isStr(raw.memo) ? raw.memo : '',
+      builtin: false,
+      updatedAt: isStr(raw.updatedAt) ? raw.updatedAt : new Date().toISOString(),
+    });
+  }
+
+  for (const raw of Array.isArray(d.motors) ? d.motors : []) {
+    if (!isObj(raw) || !isStr(raw.name) || !isNum(raw.rpm) || raw.rpm <= 0) continue;
+    const existing = parts.find((p) => p.category === 'モーター' && p.name === raw.name);
+    if (existing && existing.spec.kind === 'motor') {
+      existing.spec = { ...existing.spec, rpm: raw.rpm };
+    } else {
+      parts.push({
+        id: newId(),
+        name: raw.name,
+        category: 'モーター',
+        material: '',
+        ownedQty: 0,
+        unitPrice: null,
+        weightG: null,
+        spec: { kind: 'motor', rpm: raw.rpm, stallTorqueMNm: null },
+        memo: '',
+        builtin: false,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  let regulationSets = fresh.regulationSets;
+  let activeRegulationSetId = fresh.activeRegulationSetId;
+  if (Array.isArray(d.regulationSets) && d.regulationSets.length > 0) {
+    regulationSets = d.regulationSets.map(checkRegulationSet);
+    activeRegulationSetId =
+      isStr(d.activeRegulationSetId) && regulationSets.some((r) => r.id === d.activeRegulationSetId)
+        ? d.activeRegulationSetId
+        : regulationSets[0].id;
+  }
+
+  return { ...fresh, parts, regulationSets, activeRegulationSetId };
+}
+
+/** AppData として検証する（localStorage の読み込みにも使う）。旧形式は変換する */
 export function validateAppData(d: unknown): ImportResult {
   try {
     assert(isObj(d), 'データの形式が不正です');
+    if (d.schemaVersion === 1) return { ok: true, data: migrateV1(d), migrated: true };
     assert(d.schemaVersion === SCHEMA_VERSION, `対応していないデータバージョンです（${String(d.schemaVersion)}）`);
-    const motors = arr(d.motors, 'motors').map((m, i) => {
-      assert(isObj(m) && isStr(m.id) && isStr(m.name) && isNum(m.rpm) && m.rpm > 0, `モーター[${i + 1}] が不正です`);
-      return { id: m.id, name: m.name, rpm: m.rpm };
-    });
-    const gearRatios = arr(d.gearRatios, 'gearRatios').map((g, i) => {
-      assert(isObj(g) && isStr(g.id) && isNum(g.ratio) && g.ratio > 0, `ギア比[${i + 1}] が不正です`);
-      return { id: g.id, ratio: g.ratio };
-    });
-    const speedConditions = arr(d.speedConditions, 'speedConditions').map(checkCondition);
-    assert(speedConditions.length >= 1 && speedConditions.length <= 3, '比較条件の数が不正です');
-    const regulationSets = arr(d.regulationSets, 'regulationSets').map(checkRegulationSet);
-    assert(regulationSets.length >= 1, 'レギュレーション設定が1つもありません');
-    assert(isStr(d.activeRegulationSetId), '選択中のレギュレーションが不正です');
-    const activeRegulationSetId = regulationSets.some((r) => r.id === d.activeRegulationSetId)
-      ? d.activeRegulationSetId
-      : regulationSets[0].id;
-    const ms = d.machineSpec;
-    assert(isObj(ms) && isObj(ms.values) && isStr(ms.motor) && isStr(ms.battery), '機体諸元の形式が不正です');
-    const values = {} as AppData['machineSpec']['values'];
-    for (const k of NUMERIC_SPEC_KEYS) {
-      const v = (ms.values as Obj)[k];
-      assert(isStr(v), `機体諸元.${k} が不正です`);
-      values[k] = v;
-    }
-    const parts = arr(d.parts, 'parts').map(checkPart);
-    return {
-      ok: true,
-      data: {
-        schemaVersion: SCHEMA_VERSION,
-        motors,
-        gearRatios,
-        speedConditions,
-        regulationSets,
-        activeRegulationSetId,
-        machineSpec: { values, motor: ms.motor, battery: ms.battery },
-        parts,
-      },
-    };
+    return { ok: true, data: validateV2(d) };
   } catch (e) {
     if (e instanceof ValidationError) return { ok: false, error: e.message };
     throw e;

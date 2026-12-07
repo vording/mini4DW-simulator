@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 interface Props {
   title: string;
@@ -20,7 +21,8 @@ export function Sheet({ title, onClose, children, footer }: Props) {
     };
   }, [onClose]);
 
-  return (
+  // .main の重なり順（z-index）の外に出すため body 直下に描画する
+  return createPortal(
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
@@ -32,6 +34,7 @@ export function Sheet({ title, onClose, children, footer }: Props) {
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-footer">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

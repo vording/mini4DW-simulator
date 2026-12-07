@@ -21,6 +21,18 @@ function load(): LoadResult {
   if (raw === null) return { data: createDefaultData() };
   try {
     const r = validateAppData(JSON.parse(raw));
+    if (r.ok && r.migrated) {
+      // 変換前のデータも念のため退避しておく
+      try {
+        localStorage.setItem(BROKEN_KEY.replace('broken', 'v1'), raw);
+      } catch {
+        /* noop */
+      }
+      return {
+        data: r.data,
+        warning: '以前のバージョンのデータを新しい形式に変換しました（パーツの「買う」は所持数0になりました）。',
+      };
+    }
     if (r.ok) return { data: r.data };
     throw new Error(r.error);
   } catch (e) {
