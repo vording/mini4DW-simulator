@@ -1,5 +1,7 @@
+import type React from 'react';
 import type { BuildStats } from '../../logic/build';
 import { chassisLayout, type CenterOfGravity } from '../../logic/cog';
+import { chassisFamily, chassisShape } from '../../logic/chassisShape';
 import { specValue } from '../../logic/parts';
 import type { MachineBuild, Part } from '../../types';
 import type { SlotKey } from './PartShelf';
@@ -55,38 +57,94 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
   const batteryCY = Math.min(Math.max(axleY(lay.batteryPosPct), top + batteryLen / 2 + 6), bottom - batteryLen / 2 - 6);
   const batteryX = mid ? Math.min(W / 2 - 9, 17) : 8;
 
-  /** シャーシの輪郭：前端は細く、モーターのある側は幅いっぱい */
+  const family = chassisFamily(motorPos);
+  const shape = chassisShape(chassisPart?.name, family);
+  const half = W / 2;
+  const fy = wheelY[0];
+  const ry = wheelY[1];
+  const tw = 11; // タイヤの切り欠きの半分
+
+  /** シャーシの輪郭：前端・後端の形はシャーシごと */
   const outline = (() => {
-    const half = W / 2;
-    const nose = half * (motorFront ? 0.85 : 0.62);
-    const tail = half * (mid ? 0.7 : 0.92);
-    const fy = wheelY[0];
-    const ry = wheelY[1];
-    const tw = 11; // タイヤの切り欠きの半分
-    const inset = 4;
+    const nose = { flat: 0.82, round: 0.62, pointed: 0.4, wide: 0.95 }[shape.nose];
+    const noseR = { flat: 2, round: 9, pointed: 3, wide: 5 }[shape.nose];
+    const tail = { square: 0.9, round: 0.75, narrow: 0.58 }[shape.tail];
+    const tailR = { square: 2, round: 9, narrow: 4 }[shape.tail];
+    // 尖った前端は前軸のすぐ手前まで細いまま
+    const noseEnd = shape.nose === 'pointed' ? fy - tw - 1 : fy - tw - 4;
+    const nh = half * nose;
+    const th = half * tail;
+    const inset = shape.split ? 6 : 4;
     return [
-      `M ${cx - nose} ${top + 3}`,
-      `Q ${cx - nose} ${top} ${cx - nose + 3} ${top}`,
-      `H ${cx + nose - 3}`,
-      `Q ${cx + nose} ${top} ${cx + nose} ${top + 3}`,
-      `L ${cx + half - inset} ${fy - tw - 4}`,
+      `M ${cx - nh} ${top + noseR}`,
+      `Q ${cx - nh} ${top} ${cx - nh + noseR} ${top}`,
+      `H ${cx + nh - noseR}`,
+      `Q ${cx + nh} ${top} ${cx + nh} ${top + noseR}`,
+      `L ${cx + half - inset} ${noseEnd}`,
       `V ${fy + tw}`,
       `L ${cx + half} ${fy + tw + 6}`,
       `V ${ry - tw - 6}`,
       `L ${cx + half - inset} ${ry - tw}`,
       `V ${ry + tw}`,
-      `L ${cx + tail} ${bottom - 3}`,
-      `Q ${cx + tail} ${bottom} ${cx + tail - 3} ${bottom}`,
-      `H ${cx - tail + 3}`,
-      `Q ${cx - tail} ${bottom} ${cx - tail} ${bottom - 3}`,
+      `L ${cx + th} ${bottom - tailR}`,
+      `Q ${cx + th} ${bottom} ${cx + th - tailR} ${bottom}`,
+      `H ${cx - th + tailR}`,
+      `Q ${cx - th} ${bottom} ${cx - th} ${bottom - tailR}`,
       `L ${cx - half + inset} ${ry + tw}`,
       `V ${ry - tw}`,
       `L ${cx - half} ${ry - tw - 6}`,
       `V ${fy + tw + 6}`,
       `L ${cx - half + inset} ${fy + tw}`,
-      `V ${fy - tw - 4}`,
+      `V ${noseEnd}`,
       'Z',
     ].join(' ');
+  })();
+
+  /** 肉抜き穴・分割線・サイドガードなどの特徴 */
+  const features = (() => {
+    const out: React.ReactNode[] = [];
+    const sideX = half - 7;
+    const y0 = fy + tw + 10;
+    const y1 = ry - tw - 10;
+    const span = y1 - y0;
+    if (shape.skirts) {
+      for (const side of [-1, 1]) out.push(<rect key={`sk${side}`} x={cx + side * (half + 0.5) - 1.5} y={y0 - 4} width={3} height={span + 8} rx={1.5} className="dg-skirt" />);
+    }
+    if (shape.window) {
+      out.push(<rect key="win" x={cx - 16} y={axleY(30)} width={32} height={axleY(70) - axleY(30)} rx={4} className="dg-window" />);
+    }
+    if (shape.split) {
+      for (const y of [fy + tw + 3, ry - tw - 3]) {
+        out.push(<line key={`sp${y}`} x1={cx - half + 3} y1={y} x2={cx + half - 3} y2={y} className="dg-split" />);
+        for (const side of [-1, 1]) out.push(<circle key={`sc${y}${side}`} cx={cx + side * (half - 6)} cy={y} r={1.6} className="dg-screw" />);
+      }
+    }
+    const n = Math.max(2, Math.floor(span / 14));
+    const ys = Array.from({ length: n }, (_, i) => y0 + (span * (i + 0.5)) / n);
+    for (const side of [-1, 1]) {
+      const x = cx + side * sideX;
+      ys.forEach((y, i) => {
+        const k = `h${side}${i}`;
+        if (shape.holes === 'round') out.push(<circle key={k} cx={x} cy={y} r={2.4} className="dg-hole" />);
+        if (shape.holes === 'hex') {
+          const pts = Array.from({ length: 6 }, (_, j) => `${x + 2.8 * Math.cos((Math.PI / 3) * j)},${y + 2.8 * Math.sin((Math.PI / 3) * j)}`).join(' ');
+          out.push(<polygon key={k} points={pts} className="dg-hole" />);
+        }
+        if (shape.holes === 'triangle') {
+          const d = i % 2 === 0 ? 1 : -1;
+          out.push(<polygon key={k} points={`${x - 3},${y - 3 * d} ${x + 3},${y - 3 * d} ${x},${y + 3 * d}`} className="dg-hole" />);
+        }
+      });
+      if (shape.holes === 'slot') out.push(<rect key={`sl${side}`} x={x - 1.6} y={y0} width={3.2} height={span} rx={1.6} className="dg-hole" />);
+    }
+    // 前後の張り出し部分の穴
+    if (shape.holes !== 'none') {
+      for (const y of [top + (fy - top) * 0.45, bottom - (bottom - ry) * 0.45]) {
+        out.push(<rect key={`oh${y}`} x={cx - 8} y={y - 1.8} width={16} height={3.6} rx={1.8} className="dg-hole" />);
+      }
+    }
+    if (shape.nose === 'flat') out.push(<rect key="bumper" x={cx - half * 0.82 - 3} y={top - 2.5} width={half * 1.64 + 6} height={4} rx={2} className="dg-bumper" />);
+    return out;
   })();
 
   const stay = (id: string | null, y: number, rollerIds: string[], key: SlotKey, rollerKey: SlotKey) => {
@@ -163,7 +221,8 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
       {/* シャーシ */}
       <g className={`dg-hit${activeSlot === 'chassis' ? ' is-active' : ''}`} onClick={() => onSlotClick('chassis')}>
         <title>{get(s.chassis)?.name ?? 'シャーシ未装着'}</title>
-        <path d={outline} className={chassisPart ? 'dg-chassis' : 'dg-empty'} />
+        <path d={outline} className={chassisPart ? `dg-chassis dg-chassis--${family}` : 'dg-empty'} />
+        {chassisPart && features}
         {/* 車軸（ミッドシップは両軸モーターからのシャフトも） */}
         {wheelY.map((y) => (
           <line key={y} x1={cx - W / 2 - 2} y1={y} x2={cx + W / 2 + 2} y2={y} className="dg-axle" />

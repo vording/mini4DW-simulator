@@ -2869,3 +2869,31 @@ input[aria-invalid='true'] {
   fill: var(--c-cyan);
   opacity: 0.8;
 }
+/* シャーシの系統ごとの色 */
+.dg-chassis--front { fill: rgba(var(--warn-rgb), 0.1); stroke: var(--c-warn); }
+.dg-chassis--mid { fill: rgba(34, 197, 94, 0.1); stroke: #22c55e; }
+.dg-hole { fill: rgba(var(--line-rgb), 0.28); stroke: rgba(var(--line-rgb), 0.5); stroke-width: 0.4; }
+.dg-window { fill: none; stroke: rgba(var(--line-rgb), 0.55); stroke-width: 0.6; stroke-dasharray: 3 2; }
+.dg-split { stroke: rgba(var(--line-rgb), 0.7); stroke-width: 0.8; }
+.dg-screw { fill: var(--c-surface, #fff); stroke: rgba(var(--line-rgb), 0.8); stroke-width: 0.5; }
+.dg-skirt { fill: rgba(var(--line-rgb), 0.35); stroke: rgba(var(--line-rgb), 0.7); stroke-width: 0.4; }
+.dg-bumper { fill: rgba(var(--line-rgb), 0.4); stroke: rgba(var(--line-rgb), 0.8); stroke-width: 0.5; }
+.chassis-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--c-muted);
+}
+.chassis-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.72rem;
+  color: var(--c-cyan);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+.chassis-chip--front { color: var(--c-warn); background: rgba(var(--warn-rgb), 0.14); }
+.chassis-chip--mid { color: #16a34a; background: rgba(34, 197, 94, 0.14); }

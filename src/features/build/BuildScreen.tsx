@@ -11,6 +11,8 @@ import { evaluateBuild } from '../../logic/advisor';
 import { CostPanel, GearPanel, LapPanel, RankingPanel, RiskPanel } from './InsightPanels';
 import { DEFAULT_ACCEL } from '../../logic/accel';
 import { checkMachine, formatLimit, SPEC_META, summarize } from '../../logic/regulation';
+import { chassisLayout } from '../../logic/cog';
+import { chassisFamily, FAMILY_LABEL } from '../../logic/chassisShape';
 import { buildScores, SCORE_AXES, weightBreakdown } from '../../logic/score';
 import { parseNumberInput } from '../../logic/validation';
 import { newId } from '../../logic/id';
@@ -157,6 +159,22 @@ function SlotList({
         );
       })}
     </ul>
+  );
+}
+
+function ChassisCaption({ chassis }: { chassis: Part | undefined }) {
+  if (!chassis) return null;
+  const lay = chassisLayout(chassis);
+  const family = chassisFamily(lay.motorPosPct);
+  return (
+    <p className="chassis-caption">
+      <span className={`chassis-chip chassis-chip--${family}`}>{FAMILY_LABEL[family]}</span>
+      <span>
+        ホイールベース {lay.wheelbaseMm}mm・幅 {lay.widthMm}mm
+      </span>
+      {/* メモの2文目が特徴（1文目はモーター配置） */}
+      {chassis.memo.split('。')[1] && <span>{chassis.memo.split('。')[1]}</span>}
+    </p>
   );
 }
 
@@ -367,6 +385,7 @@ export function BuildScreen() {
                 cog={evaluation.cog}
               />
             </Hub>
+            <ChassisCaption chassis={data.parts.find((p) => p.id === build.slots.chassis)} />
           </Panel>
           <Panel title="装着パーツ" className="dash-slots">
             <SlotList build={build} parts={data.parts} activeSlot={activeSlot} onSelect={selectSlot} onRemove={onRemove} />
