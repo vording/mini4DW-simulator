@@ -30,14 +30,10 @@ import {
 import type { DimensionOverrides, MachineBuild, Part, PartCategory } from '../../types';
 import { PartShelf, type SlotKey } from './PartShelf';
 import { MachineDiagram } from './MachineDiagram';
-import { Machine3D } from './Machine3D';
 import { StatTile } from './StatTile';
 import { AccelChart } from './AccelChart';
 import { RadarChart } from './RadarChart';
 import { DonutChart } from './DonutChart';
-
-/** 図の見せ方（立体・上から）を覚えておくキー */
-const DIAGRAM_VIEW_KEY = 'mini4wd-app/diagramView';
 
 const OFFICIAL_NOTICE = '初期値はタミヤの公認競技会規則を参考にしています。規則は改定されることがあるので、大会の前に最新の規則を確認してください。';
 
@@ -286,15 +282,6 @@ export function BuildScreen() {
     if (!isMultiSlot(slot)) setSheetSlot(null);
   };
   const onRemove = (slot: SlotKey, index?: number) => setBuild((b) => ({ ...b, slots: unequip(b.slots, slot, index) }));
-  const [diagramView, setDiagramView] = useState<'3d' | 'top'>(() => (localStorage.getItem(DIAGRAM_VIEW_KEY) === 'top' ? 'top' : '3d'));
-  const changeDiagramView = (v: '3d' | 'top') => {
-    setDiagramView(v);
-    try {
-      localStorage.setItem(DIAGRAM_VIEW_KEY, v);
-    } catch {
-      // 保存できなくても表示は切り替える
-    }
-  };
   const selectSlot = (slot: SlotKey) => {
     setActiveSlot(slot);
     if (isDesktop) setShelfCategory(SLOT_CATEGORY[slot]);
@@ -425,34 +412,18 @@ export function BuildScreen() {
               </select>
             }
           >
-            <div className="seg diagram-tabs" role="tablist" aria-label="図の見せ方">
-              {(
-                [
-                  ['3d', '立体'],
-                  ['top', '上から'],
-                ] as const
-              ).map(([k, label]) => (
-                <button key={k} type="button" role="tab" aria-selected={diagramView === k} className={`chip chip--sm${diagramView === k ? ' is-active' : ''}`} onClick={() => changeDiagramView(k)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            {diagramView === '3d' ? (
-              <Machine3D build={build} parts={data.parts} maxWidthMm={regSet.limits.widthMm.max} cog={evaluation.cog} />
-            ) : (
-              <Hub stats={stats}>
-                <MachineDiagram
-                  build={build}
-                  parts={data.parts}
-                  stats={stats}
-                  maxWidthMm={regSet.limits.widthMm.max}
-                  maxLengthMm={regSet.limits.lengthMm.max}
-                  onSlotClick={selectSlot}
-                  activeSlot={activeSlot}
-                  cog={evaluation.cog}
-                />
-              </Hub>
-            )}
+            <Hub stats={stats}>
+              <MachineDiagram
+                build={build}
+                parts={data.parts}
+                stats={stats}
+                maxWidthMm={regSet.limits.widthMm.max}
+                maxLengthMm={regSet.limits.lengthMm.max}
+                onSlotClick={selectSlot}
+                activeSlot={activeSlot}
+                cog={evaluation.cog}
+              />
+            </Hub>
             <ChassisCaption chassis={data.parts.find((p) => p.id === build.slots.chassis)} />
           </Panel>
           <Panel title="装着パーツ" className="dash-slots">
