@@ -41,6 +41,18 @@ describe('export / import', () => {
     expect(r.data.parts).toHaveLength(createDefaultData().parts.length);
     expect(r.data.builds[0].slots.others).not.toContain('mine');
   });
+  it('新しく増えたスペック項目は初期値で補い、新しい汎用パーツ（MEシャーシ）も入る', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    d.parts = d.parts.filter((p: { name: string }) => p.name !== 'MEシャーシ');
+    const ar = d.parts.find((p: { name: string }) => p.name === 'ARシャーシ');
+    delete ar.spec.wheelbaseMm;
+    delete ar.spec.batteryHeightMm;
+    const r = validateAppData(d);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.parts.find((p) => p.name === 'ARシャーシ')!.spec).toMatchObject({ wheelbaseMm: 82, batteryHeightMm: 15 });
+    expect(r.data.parts.some((p) => p.name === 'MEシャーシ')).toBe(true);
+  });
   it('汎用パーツの編集内容は残る', () => {
     const d = sample();
     d.parts[1].unitPrice = 1234;

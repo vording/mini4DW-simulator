@@ -30,40 +30,79 @@ const OTHER_POS: Record<PartCategory, { x: number; h: number }> = {
 };
 
 export const DEFAULT_MOTOR_POS = 95;
+export const DEFAULT_WHEELBASE = 82;
+export const DEFAULT_CHASSIS_LENGTH = 158;
+export const DEFAULT_BATTERY_POS = 45;
+export const DEFAULT_BATTERY_HEIGHT = 16;
+
+/** シャーシの配置（図と重心の計算で共通に使う） */
+export interface ChassisLayout {
+  lengthMm: number;
+  wheelbaseMm: number;
+  widthMm: number;
+  motorPosPct: number;
+  batteryPosPct: number;
+  batteryHeightMm: number;
+  /** 前軸からシャーシ前端までの長さ（%、マイナス） */
+  frontEndPct: number;
+  /** 前軸からシャーシ後端まで（%、100 超） */
+  rearEndPct: number;
+}
+
+export function chassisLayout(chassis: Part | undefined): ChassisLayout {
+  const v = (k: string, d: number) => (chassis && specValue(chassis.spec, k)) ?? d;
+  const lengthMm = v('lengthMm', DEFAULT_CHASSIS_LENGTH);
+  const wheelbaseMm = Math.min(v('wheelbaseMm', DEFAULT_WHEELBASE), lengthMm - 10);
+  const overhang = (lengthMm - wheelbaseMm) / 2;
+  return {
+    lengthMm,
+    wheelbaseMm,
+    widthMm: v('widthMm', 62),
+    motorPosPct: v('motorPosPct', DEFAULT_MOTOR_POS),
+    batteryPosPct: v('batteryPosPct', DEFAULT_BATTERY_POS),
+    batteryHeightMm: v('batteryHeightMm', DEFAULT_BATTERY_HEIGHT),
+    frontEndPct: (-overhang / wheelbaseMm) * 100,
+    rearEndPct: 100 + (overhang / wheelbaseMm) * 100,
+  };
+}
 
 export function centerOfGravity(build: MachineBuild, parts: Part[]): CenterOfGravity | null {
   const byId = new Map(parts.map((p) => [p.id, p]));
   const s = build.slots;
-  const chassis = s.chassis ? byId.get(s.chassis) : undefined;
-  const motorPos = (chassis && specValue(chassis.spec, 'motorPosPct')) ?? DEFAULT_MOTOR_POS;
+  const lay = chassisLayout(s.chassis ? byId.get(s.chassis) : undefined);
+  const motorPos = lay.motorPosPct;
   const tire = s.tire ? byId.get(s.tire) : undefined;
   const axleH = ((tire && specValue(tire.spec, 'diameterMm')) ?? 26) / 2;
+  // ステー・ローラーはシャーシの前端・後端に付く（ホイールベースが短いほど前後に張り出す）
+  const stayF = lay.frontEndPct;
+  const stayR = lay.rearEndPct;
 
   const items: { w: number; x: number; h: number }[] = [];
   const put = (id: string | null, x: number, h: number) => {
     const p = id ? byId.get(id) : undefined;
     if (p && p.weightG !== null && p.weightG > 0) items.push({ w: p.weightG, x, h });
   };
-  put(s.chassis, 50, 12);
+  put(s.chassis, 50, Math.max(6, lay.batteryHeightMm - 4));
   put(s.motor, motorPos, 14);
   put(s.gear, motorPos, 12);
   put(s.tire, 50, axleH);
-  put(s.battery, 45, 16);
-  put(s.frontStay, -12, 10);
-  put(s.rearStay, 112, 10);
+  put(s.battery, lay.batteryPosPct, lay.batteryHeightMm);
+  put(s.frontStay, stayF, 10);
+  put(s.rearStay, stayR, 10);
   // ローラーは左右で2個。段が上がるほど高い位置
   s.frontRollers.forEach((id, i) => {
-    put(id, -15, 8 + i * 12);
-    put(id, -15, 8 + i * 12);
+    put(id, stayF - 3, 8 + i * 12);
+    put(id, stayF - 3, 8 + i * 12);
   });
   s.rearRollers.forEach((id, i) => {
-    put(id, 115, 8 + i * 12);
-    put(id, 115, 8 + i * 12);
+    put(id, stayR + 3, 8 + i * 12);
+    put(id, stayR + 3, 8 + i * 12);
   });
   for (const id of s.others) {
     const p = byId.get(id);
     if (!p) continue;
     if (p.category === 'ベアリング') put(id, 50, axleH);
+    else if (p.category === 'ブレーキ') put(id, stayR, 4);
     else put(id, OTHER_POS[p.category].x, OTHER_POS[p.category].h);
   }
   if (build.extraWeightG > 0) items.push({ w: build.extraWeightG, x: 50, h: 10 });

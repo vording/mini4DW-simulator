@@ -33,6 +33,14 @@ export type PartSpec =
       stabilityPt: number | null;
       /** モーターの前後位置（前軸 0 〜 後軸 100）。リヤモーター ≒ 95、ミッドシップ ≒ 50 */
       motorPosPct: number | null;
+      /** ホイールベース（前軸〜後軸の距離, mm） */
+      wheelbaseMm: number | null;
+      /** シャーシ本体の幅(mm)。タイヤ・ステーを除く */
+      widthMm: number | null;
+      /** 電池の前後位置（前軸 0 〜 後軸 100） */
+      batteryPosPct: number | null;
+      /** 電池の中心の高さ(mm)。低いほど低重心 */
+      batteryHeightMm: number | null;
     }
   | { kind: 'motor'; rpm: number | null; stallTorqueMNm: number | null }
   | { kind: 'gear'; ratio: number | null }

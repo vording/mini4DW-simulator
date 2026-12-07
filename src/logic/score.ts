@@ -1,9 +1,8 @@
 import type { BuildStats } from './build';
-import type { CheckSummary } from './regulation';
 import type { MachineBuild, Part, PartCategory } from '../types';
 import { equippedIds } from './parts';
 
-export const SCORE_AXES = ['最高速', '加速', 'コーナー', '安定性', '軽さ', '車検'] as const;
+export const SCORE_AXES = ['最高速', '加速', 'コーナー', '安定性', '軽さ'] as const;
 
 const clamp = (v: number) => Math.max(0, Math.min(100, v));
 const lerpScore = (v: number, worst: number, best: number) => clamp(((v - worst) / (best - worst)) * 100);
@@ -14,9 +13,8 @@ const lerpScore = (v: number, worst: number, best: number) => clamp(((v - worst)
  * - 加速：20m 到達 8秒 → 0、3秒 → 100
  * - 軽さ：220g → 0、90g → 100
  * - コーナー・安定性：構成の集計で出した目安（0〜100）
- * - 車検：OK 項目の割合
  */
-export function buildScores(stats: BuildStats, check: CheckSummary): (number | null)[] {
+export function buildScores(stats: BuildStats): (number | null)[] {
   const top = stats.topSpeedKmh;
   const t20 = stats.accel?.timeToDistance ?? null;
   return [
@@ -25,7 +23,6 @@ export function buildScores(stats: BuildStats, check: CheckSummary): (number | n
     stats.corner,
     stats.stability,
     stats.weightG > 0 ? lerpScore(stats.weightG, 220, 90) : null,
-    clamp((check.ok / (check.ok + check.ng + check.pending)) * 100),
   ];
 }
 

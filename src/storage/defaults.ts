@@ -43,13 +43,14 @@ const chassis = (
   efficiencyPct: number,
   stabilityPt: number,
   motorPosPct: number,
+  layout: { wheelbaseMm: number; widthMm: number; batteryPosPct: number; batteryHeightMm: number },
   memo: string,
 ) =>
   p(
     name,
     'シャーシ',
     weightG,
-    { kind: 'chassis', lengthMm, heightMm, groundClearanceMm: 2, efficiencyPct, stabilityPt, motorPosPct },
+    { kind: 'chassis', lengthMm, heightMm, groundClearanceMm: 2, efficiencyPct, stabilityPt, motorPosPct, ...layout },
     'プラ',
     `${memo}。${MEMO}`,
   );
@@ -73,14 +74,15 @@ const effect = (name: string, category: PartCategory, weightG: number, stability
 export function defaultParts(): Part[] {
   const list = [
     // シャーシ：重量はシャフト・ターミナル・ギヤ込みの目安
-    chassis('スーパーIIシャーシ', 34, 155, 42, 68, 0, REAR, 'リヤモーター。軽くて扱いやすい定番'),
-    chassis('スーパーXXシャーシ', 37, 160, 42, 68, 2, REAR, 'リヤモーター。ホイールベースが長め'),
-    chassis('スーパーTZ-Xシャーシ', 32, 155, 40, 67, -2, REAR, 'リヤモーター。軽量・低重心だが剛性は低め'),
-    chassis('ARシャーシ', 35, 158, 42, 70, 2, REAR, 'リヤモーター。剛性が高く駆動効率が良い'),
-    chassis('VZシャーシ', 31, 155, 40, 70, 1, REAR, 'リヤモーター。AR系をさらに軽量化'),
-    chassis('FM-Aシャーシ', 35, 158, 42, 70, 4, FRONT, 'フロントモーター。前寄りの重心で着地が安定'),
-    chassis('MSシャーシ', 39, 160, 42, 72, 6, MID, 'ミッドシップ（両軸モーター）。重心が中央で安定'),
-    chassis('MAシャーシ', 38, 160, 42, 73, 6, MID, 'ミッドシップ（両軸モーター）。駆動効率が高い'),
+    chassis('スーパーIIシャーシ', 34, 155, 42, 68, 0, REAR, { wheelbaseMm: 80, widthMm: 60, batteryPosPct: 40, batteryHeightMm: 16 }, 'リヤモーター。軽くて扱いやすい定番'),
+    chassis('スーパーXXシャーシ', 37, 160, 42, 68, 2, REAR, { wheelbaseMm: 84, widthMm: 60, batteryPosPct: 40, batteryHeightMm: 16 }, 'リヤモーター。ホイールベースが長め'),
+    chassis('スーパーTZ-Xシャーシ', 32, 155, 40, 67, -2, REAR, { wheelbaseMm: 80, widthMm: 60, batteryPosPct: 40, batteryHeightMm: 14 }, 'リヤモーター。軽量・低重心だが剛性は低め'),
+    chassis('ARシャーシ', 35, 158, 42, 70, 2, REAR, { wheelbaseMm: 82, widthMm: 64, batteryPosPct: 42, batteryHeightMm: 15 }, 'リヤモーター。剛性が高く駆動効率が良い'),
+    chassis('VZシャーシ', 31, 155, 40, 70, 1, REAR, { wheelbaseMm: 82, widthMm: 62, batteryPosPct: 42, batteryHeightMm: 14 }, 'リヤモーター。AR系をさらに軽量化'),
+    chassis('FM-Aシャーシ', 35, 158, 42, 70, 4, FRONT, { wheelbaseMm: 82, widthMm: 64, batteryPosPct: 62, batteryHeightMm: 15 }, 'フロントモーター。前寄りの重心で着地が安定'),
+    chassis('MSシャーシ', 39, 160, 42, 72, 6, MID, { wheelbaseMm: 82, widthMm: 68, batteryPosPct: 50, batteryHeightMm: 17 }, 'ミッドシップ（両軸モーター）。重心が中央で安定'),
+    chassis('MEシャーシ', 36, 160, 42, 74, 7, MID, { wheelbaseMm: 82, widthMm: 66, batteryPosPct: 50, batteryHeightMm: 14 }, 'ミッドシップ（両軸モーター）。軽量・低重心で剛性が高い'),
+    chassis('MAシャーシ', 38, 160, 42, 73, 6, MID, { wheelbaseMm: 82, widthMm: 66, batteryPosPct: 50, batteryHeightMm: 15 }, 'ミッドシップ（両軸モーター）。駆動効率が高い'),
 
     // モーター
     motor('ノーマルモーター', 15000, 3.6, 'キット付属'),
@@ -172,6 +174,7 @@ const PRICES: Record<string, number> = {
   VZシャーシ: 880,
   'FM-Aシャーシ': 880,
   MSシャーシ: 1100,
+  MEシャーシ: 990,
   MAシャーシ: 990,
   ノーマルモーター: 330,
   トルクチューン2モーター: 506,

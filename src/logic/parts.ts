@@ -18,7 +18,7 @@ export const SPEC_KIND_BY_CATEGORY: Record<PartCategory, SpecKind> = {
 export function emptySpec(kind: SpecKind): PartSpec {
   switch (kind) {
     case 'chassis':
-      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null, efficiencyPct: null, stabilityPt: null, motorPosPct: null };
+      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null, efficiencyPct: null, stabilityPt: null, motorPosPct: null, wheelbaseMm: null, widthMm: null, batteryPosPct: null, batteryHeightMm: null };
     case 'motor':
       return { kind, rpm: null, stallTorqueMNm: null };
     case 'gear':
@@ -66,6 +66,10 @@ export const SPEC_FIELDS: Record<SpecKind, SpecFieldMeta[]> = {
     { key: 'efficiencyPct', label: '駆動効率', unit: '%', exclusiveMin: true, hint: 'モーターの力がタイヤに伝わる割合（標準 70%）' },
     { key: 'stabilityPt', label: '安定性補正', unit: 'pt', allowNegative: true, hint: '重心の低さ・モーター位置などによる補正' },
     { key: 'motorPosPct', label: 'モーター位置', unit: '%', hint: '前軸 0 〜 後軸 100（リヤ 95・ミッド 50・フロント 5）' },
+    { key: 'wheelbaseMm', label: 'ホイールベース', unit: 'mm', exclusiveMin: true, hint: '前軸〜後軸の距離。図と重心に反映' },
+    { key: 'widthMm', label: 'シャーシ幅', unit: 'mm', exclusiveMin: true, hint: 'タイヤ・ステーを除いた本体の幅（図に反映）' },
+    { key: 'batteryPosPct', label: '電池の位置', unit: '%', hint: '前軸 0 〜 後軸 100（重心に反映）' },
+    { key: 'batteryHeightMm', label: '電池の高さ', unit: 'mm', hint: '地面から電池の中心まで（低いほど低重心）' },
   ],
   motor: [
     { key: 'rpm', label: '回転数', unit: 'rpm', integer: true, exclusiveMin: true, hint: '電圧3Vでの無負荷回転数' },

@@ -1,5 +1,5 @@
 import type { BuildStats } from '../../logic/build';
-import { DEFAULT_MOTOR_POS, type CenterOfGravity } from '../../logic/cog';
+import { chassisLayout, type CenterOfGravity } from '../../logic/cog';
 import { specValue } from '../../logic/parts';
 import type { MachineBuild, Part } from '../../types';
 import type { SlotKey } from './PartShelf';
@@ -17,7 +17,6 @@ interface Props {
   cog?: CenterOfGravity | null;
 }
 
-const CHASSIS_W = 62;
 const VIEW_W = 130;
 
 /** 上から見た簡易図（単位 mm、前が上） */
@@ -25,7 +24,10 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
   const byId = new Map(parts.map((p) => [p.id, p]));
   const get = (id: string | null) => (id ? byId.get(id) : undefined);
   const s = build.slots;
-  const chassisLen = (get(s.chassis) ? specValue(get(s.chassis)!.spec, 'lengthMm') : null) ?? 150;
+  const chassisPart = get(s.chassis);
+  const lay = chassisLayout(chassisPart);
+  const chassisLen = lay.lengthMm;
+  const W = lay.widthMm;
   const tireD = (get(s.tire) && specValue(get(s.tire)!.spec, 'diameterMm')) || 26;
 
   const viewH = Math.max(chassisLen, maxLengthMm ?? 0) + 40;
@@ -34,12 +36,58 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
   const bottom = top + chassisLen;
   const frontY = top + 4;
   const rearY = bottom - 4;
-  const wheelY = [top + chassisLen * 0.2, top + chassisLen * 0.8];
+  const overhang = (chassisLen - lay.wheelbaseMm) / 2;
+  const wheelY = [top + overhang, bottom - overhang];
   /** 前軸 0〜後軸 100 の % を図の y 座標にする */
   const axleY = (pct: number) => wheelY[0] + ((wheelY[1] - wheelY[0]) * pct) / 100;
-  const motorPos = (get(s.chassis) && specValue(get(s.chassis)!.spec, 'motorPosPct')) ?? DEFAULT_MOTOR_POS;
-  const motorH = chassisLen * 0.18;
-  const motorY = Math.min(Math.max(axleY(motorPos) - motorH / 2, top + 6), bottom - motorH - 6);
+  const motorPos = lay.motorPosPct;
+  const mid = motorPos > 25 && motorPos < 75;
+  const motorFront = motorPos <= 25;
+  // モーター：リヤ・フロントは横置き、ミッドシップは縦置き（両軸）
+  const motorW = mid ? 13 : 26;
+  const motorH = mid ? 26 : 13;
+  const motorCY = Math.min(Math.max(axleY(motorPos) + (mid ? 0 : motorFront ? 9 : -9), top + motorH / 2 + 4), bottom - motorH / 2 - 4);
+  const motorY = motorCY - motorH / 2;
+  const gearCX = mid ? cx : cx + motorW / 2 + 6;
+  const gearCY = mid ? motorY - 6 : motorCY;
+  // 電池：ミッドシップはモーターの左右、それ以外は中央に2本並べる
+  const batteryLen = 50;
+  const batteryCY = Math.min(Math.max(axleY(lay.batteryPosPct), top + batteryLen / 2 + 6), bottom - batteryLen / 2 - 6);
+  const batteryX = mid ? Math.min(W / 2 - 9, 17) : 8;
+
+  /** シャーシの輪郭：前端は細く、モーターのある側は幅いっぱい */
+  const outline = (() => {
+    const half = W / 2;
+    const nose = half * (motorFront ? 0.85 : 0.62);
+    const tail = half * (mid ? 0.7 : 0.92);
+    const fy = wheelY[0];
+    const ry = wheelY[1];
+    const tw = 11; // タイヤの切り欠きの半分
+    const inset = 4;
+    return [
+      `M ${cx - nose} ${top + 3}`,
+      `Q ${cx - nose} ${top} ${cx - nose + 3} ${top}`,
+      `H ${cx + nose - 3}`,
+      `Q ${cx + nose} ${top} ${cx + nose} ${top + 3}`,
+      `L ${cx + half - inset} ${fy - tw - 4}`,
+      `V ${fy + tw}`,
+      `L ${cx + half} ${fy + tw + 6}`,
+      `V ${ry - tw - 6}`,
+      `L ${cx + half - inset} ${ry - tw}`,
+      `V ${ry + tw}`,
+      `L ${cx + tail} ${bottom - 3}`,
+      `Q ${cx + tail} ${bottom} ${cx + tail - 3} ${bottom}`,
+      `H ${cx - tail + 3}`,
+      `Q ${cx - tail} ${bottom} ${cx - tail} ${bottom - 3}`,
+      `L ${cx - half + inset} ${ry + tw}`,
+      `V ${ry - tw}`,
+      `L ${cx - half} ${ry - tw - 6}`,
+      `V ${fy + tw + 6}`,
+      `L ${cx - half + inset} ${fy + tw}`,
+      `V ${fy - tw - 4}`,
+      'Z',
+    ].join(' ');
+  })();
 
   const stay = (id: string | null, y: number, rollerIds: string[], key: SlotKey, rollerKey: SlotKey) => {
     const st = get(id);
@@ -101,7 +149,7 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
           [-1, 1].map((side) => (
             <rect
               key={`${y}-${side}`}
-              x={side < 0 ? cx - CHASSIS_W / 2 - 12 : cx + CHASSIS_W / 2 + 2}
+              x={side < 0 ? cx - W / 2 - 12 : cx + W / 2 + 2}
               y={y - tireD / 2}
               width={10}
               height={tireD}
@@ -115,25 +163,35 @@ export function MachineDiagram({ build, parts, stats, maxWidthMm, maxLengthMm, o
       {/* シャーシ */}
       <g className={`dg-hit${activeSlot === 'chassis' ? ' is-active' : ''}`} onClick={() => onSlotClick('chassis')}>
         <title>{get(s.chassis)?.name ?? 'シャーシ未装着'}</title>
-        <rect x={cx - CHASSIS_W / 2} y={top} width={CHASSIS_W} height={chassisLen} rx={8} className={get(s.chassis) ? 'dg-chassis' : 'dg-empty'} />
+        <path d={outline} className={chassisPart ? 'dg-chassis' : 'dg-empty'} />
+        {/* 車軸（ミッドシップは両軸モーターからのシャフトも） */}
+        {wheelY.map((y) => (
+          <line key={y} x1={cx - W / 2 - 2} y1={y} x2={cx + W / 2 + 2} y2={y} className="dg-axle" />
+        ))}
+        {mid && <line x1={cx} y1={wheelY[0]} x2={cx} y2={wheelY[1]} className="dg-axle" />}
+        {chassisPart && (
+          <text x={cx} y={motorFront ? bottom - 8 : top + 12} textAnchor="middle" className="dg-chassis-name">
+            {chassisPart.name.replace(/シャーシ$/, '')}
+          </text>
+        )}
       </g>
 
       {/* 電池 */}
       <g className={`dg-hit${activeSlot === 'battery' ? ' is-active' : ''}`} onClick={() => onSlotClick('battery')}>
         <title>{get(s.battery)?.name ?? '電池未装着'}</title>
         {[-1, 1].map((side) => (
-          <rect key={side} x={cx + side * (motorPos > 25 && motorPos < 75 ? 19 : 8) - 7} y={top + chassisLen * 0.32} width={14} height={chassisLen * 0.34} rx={6} className={get(s.battery) ? 'dg-battery' : 'dg-empty'} />
+          <rect key={side} x={cx + side * batteryX - 7} y={batteryCY - batteryLen / 2} width={14} height={batteryLen} rx={6} className={get(s.battery) ? 'dg-battery' : 'dg-empty'} />
         ))}
       </g>
 
       {/* モーター・ギア */}
       <g className={`dg-hit${activeSlot === 'motor' ? ' is-active' : ''}`} onClick={() => onSlotClick('motor')}>
         <title>{get(s.motor)?.name ?? 'モーター未装着'}</title>
-        <rect x={cx - 10} y={motorY} width={20} height={motorH} rx={4} className={get(s.motor) ? 'dg-motor' : 'dg-empty'} />
+        <rect x={cx - motorW / 2} y={motorY} width={motorW} height={motorH} rx={4} className={get(s.motor) ? 'dg-motor' : 'dg-empty'} />
       </g>
       <g className={`dg-hit${activeSlot === 'gear' ? ' is-active' : ''}`} onClick={() => onSlotClick('gear')}>
         <title>{get(s.gear)?.name ?? 'ギア未装着'}</title>
-        <circle cx={cx + 17} cy={motorY + motorH / 2} r={6} className={get(s.gear) ? 'dg-gear' : 'dg-empty'} />
+        <circle cx={gearCX} cy={gearCY} r={5} className={get(s.gear) ? 'dg-gear' : 'dg-empty'} />
       </g>
 
       {stay(s.frontStay, frontY, s.frontRollers, 'frontStay', 'frontRollers')}

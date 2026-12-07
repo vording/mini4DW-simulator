@@ -64,6 +64,15 @@ describe('重心', () => {
     expect(rear.xPct).toBeGreaterThan(front.xPct);
     expect(rear.heightMm).toBeGreaterThan(0);
   });
+  it('シャーシを変えると重心も変わる（電池の位置・高さ、ホイールベース）', () => {
+    const on = (n: string) => centerOfGravity({ ...tuned, slots: { ...tuned.slots, chassis: byName(n).id } }, data.parts)!;
+    const ar = on('ARシャーシ');
+    const me = on('MEシャーシ');
+    const ms = on('MSシャーシ');
+    expect(me.xPct).toBeLessThan(ar.xPct); // ミッドシップはモーターが中央
+    expect(me.heightMm).toBeLessThan(ms.heightMm); // ME は電池が低い
+    expect(on('スーパーXXシャーシ').xPct).not.toBe(on('スーパーIIシャーシ').xPct); // ホイールベース違い
+  });
   it('空の構成は null', () => expect(centerOfGravity(emptyBuild('空'), data.parts)).toBeNull());
   it('describeCogX', () => {
     expect(describeCogX(30)).toBe('フロント寄り');

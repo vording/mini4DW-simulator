@@ -20,8 +20,8 @@ describe('weightBreakdown', () => {
 describe('buildScores', () => {
   it('0〜100 に収まる', () => {
     const stats = computeBuildStats(base, data.parts);
-    const scores = buildScores(stats, { ok: 8, ng: 0, pending: 0, allOk: true });
-    expect(scores).toHaveLength(6);
+    const scores = buildScores(stats);
+    expect(scores).toHaveLength(5);
     for (const s of scores) {
       expect(s).not.toBeNull();
       expect(s!).toBeGreaterThanOrEqual(0);
@@ -29,11 +29,10 @@ describe('buildScores', () => {
     }
     expect(scores[2]).toBe(stats.corner);
     expect(scores[3]).toBe(stats.stability);
-    expect(scores[5]).toBe(100);
   });
   it('計算できない項目は null', () => {
     const stats = computeBuildStats(emptyBuild('x'), data.parts);
-    const scores = buildScores(stats, { ok: 1, ng: 0, pending: 7, allOk: false });
+    const scores = buildScores(stats);
     expect(scores[0]).toBeNull();
     expect(scores[1]).toBeNull();
     expect(scores[2]).toBeNull();

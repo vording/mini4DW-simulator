@@ -212,9 +212,8 @@ export function BuildScreen() {
   const baseStats = baseEvaluation?.stats ?? null;
   const checks = checkMachine(toMachineSpec(stats), regSet);
   const checkSum = summarize(checks);
-  const baseCheckSum = baseStats ? summarize(checkMachine(toMachineSpec(baseStats), regSet)) : null;
-  const scores = buildScores(stats, checkSum);
-  const baseScores = baseStats && baseCheckSum ? buildScores(baseStats, baseCheckSum) : null;
+  const scores = buildScores(stats);
+  const baseScores = baseStats ? buildScores(baseStats) : null;
   const chassisList = data.parts.filter((p) => p.category === 'シャーシ');
   const breakdown = weightBreakdown(build, data.parts);
 

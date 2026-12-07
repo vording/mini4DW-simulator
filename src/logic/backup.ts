@@ -242,9 +242,14 @@ function migrateV1(d: Obj): AppData {
 export function migrateToBuiltinParts(d: Obj): AppData {
   const old = validateLatest(d, true);
   const defaults = defaultParts();
-  const parts = defaults.map(
-    (def) => old.parts.find((p) => p.builtin && p.name === def.name && p.category === def.category && p.spec.kind === def.spec.kind) ?? def,
-  );
+  // 編集済みの汎用パーツは残す。新しく増えたスペック項目（未入力）は初期値で補う
+  const parts = defaults.map((def) => {
+    const kept = old.parts.find((p) => p.builtin && p.name === def.name && p.category === def.category && p.spec.kind === def.spec.kind);
+    if (!kept) return def;
+    const spec = { ...kept.spec } as Record<string, unknown>;
+    for (const [k, v] of Object.entries(def.spec)) if (spec[k] === null || spec[k] === undefined) spec[k] = v;
+    return { ...kept, spec: spec as unknown as Part['spec'] };
+  });
   const byName = new Map(parts.map((p) => [p.name, p.id]));
   const keptIds = new Set(parts.map((p) => p.id));
   const oldById = new Map(old.parts.map((p) => [p.id, p]));
