@@ -84,6 +84,66 @@ const LIGHT = (() => {
   return v.map((x) => x / l) as Vec3;
 })();
 
+
+type RenderMode = 'skeleton' | 'solid';
+const MODE_KEY = 'mini4wd-app/m3dMode';
+function readPref(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writePref(key: string, v: string) {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    // 保存できなくても表示は切り替える
+  }
+}
+
+/** パーツの色を青いホログラムの色合いに寄せる（明るさの違いだけ残す） */
+function holoTint(c: [number, number, number]): [number, number, number] {
+  const lum = (0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]) / 255;
+  const k = 0.55 + 0.6 * lum;
+  return [Math.round(30 * k), Math.round(120 * k), Math.round(255 * Math.min(1, k))];
+}
+
+/** ホログラムの背景：暗い背景に縦の光の筋（位置は固定の乱数） */
+const STREAKS = Array.from({ length: 70 }, (_, i) => {
+  const r = (n: number) => {
+    const x = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  return { x: r(1) * 2 - 1, w: 0.4 + r(2) * 1.6, a: 0.04 + r(3) * 0.16, top: r(4) * 0.5, len: 0.4 + r(5) * 0.6 };
+});
+function drawHoloBackground(ctx: CanvasRenderingContext2D, W: number, H: number, cx: number, halfW: number, groundY: number, dpr: number) {
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#02050d');
+  bg.addColorStop(1, '#050d1f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of STREAKS) {
+    const x = cx + s.x * halfW * 1.05;
+    const y0 = H * s.top;
+    const y1 = Math.min(H, y0 + H * s.len);
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, 'rgba(40, 120, 255, 0)');
+    g.addColorStop(0.6, `rgba(40, 130, 255, ${s.a})`);
+    g.addColorStop(1, 'rgba(40, 130, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y0, s.w * dpr, y1 - y0);
+  }
+  // 床から立ちのぼる光
+  const glow = ctx.createRadialGradient(cx, groundY, 0, cx, groundY, halfW * 1.2);
+  glow.addColorStop(0, 'rgba(50, 140, 255, 0.22)');
+  glow.addColorStop(1, 'rgba(50, 140, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
 /** 横から見て回る立体図。ドラッグで回転、パーツをタップするとそのスロットを選ぶ */
 export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, activeSlot, cog }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -92,6 +152,11 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
   const [spinning, setSpinning] = useState(!reduceMotion);
   const [showBody, setShowBody] = useState(true);
   const [hoverLabel, setHoverLabel] = useState<string | null>(null);
+  const [mode, setMode] = useState<RenderMode>(() => (readPref(MODE_KEY) === 'solid' ? 'solid' : 'skeleton'));
+  const changeMode = (m: RenderMode) => {
+    setMode(m);
+    writePref(MODE_KEY, m);
+  };
   const hasBody = build.slots.others.some((id) => parts.find((p) => p.id === id)?.category === 'ボディ');
 
   const scene = useMemo(() => {
@@ -113,6 +178,7 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
     cogPoint,
     activeSlot,
     hoverSlot: null as SlotKey | null,
+    mode,
     dirty: true,
     hits: [] as { path: Path2D; slot?: SlotKey; label?: string; see: boolean }[],
     drag: null as null | { x: number; y: number; yaw: number; pitch: number; moved: boolean },
@@ -121,6 +187,7 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
   state.current.scene = scene;
   state.current.cogPoint = cogPoint;
   state.current.activeSlot = activeSlot;
+  state.current.mode = mode;
   state.current.dirty = true;
 
   useEffect(() => {
@@ -172,6 +239,8 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const skeleton = st.mode === 'skeleton';
+      if (skeleton) drawHoloBackground(ctx, canvas.width, canvas.height, ox, radius * scale, oy, dpr);
 
       // 回転台（地面）
       const disc: [number, number][] = [];
@@ -183,13 +252,27 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
       ctx.beginPath();
       disc.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
       ctx.closePath();
-      ctx.fillStyle = 'rgba(120, 160, 220, 0.08)';
-      ctx.fill();
-      ctx.strokeStyle = accent;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 1 * dpr;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      if (skeleton) {
+        const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, radius * scale * 1.05);
+        g.addColorStop(0, 'rgba(40, 130, 255, 0.28)');
+        g.addColorStop(1, 'rgba(40, 130, 255, 0.02)');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(90, 170, 255, 0.25)';
+        ctx.lineWidth = 4 * dpr;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(150, 210, 255, 0.8)';
+        ctx.lineWidth = 1 * dpr;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(120, 160, 220, 0.08)';
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1 * dpr;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       // 前の向きを示す印
       {
         const [x0, y0] = toScreen([radius * 0.9, 0, 0]);
@@ -197,10 +280,11 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         ctx.lineTo(x1, y1);
-        ctx.strokeStyle = accent;
+        const mark = skeleton ? '#9fd4ff' : accent;
+        ctx.strokeStyle = mark;
         ctx.lineWidth = 2 * dpr;
         ctx.stroke();
-        ctx.fillStyle = accent;
+        ctx.fillStyle = mark;
         ctx.font = `${11 * dpr}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         const [xl, yl] = toScreen([radius * 1.12, 0, 0]);
@@ -216,7 +300,7 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
         else ctx.lineTo(sx, sy);
       });
       ctx.closePath();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.fillStyle = skeleton ? 'rgba(60, 150, 255, 0.10)' : 'rgba(0, 0, 0, 0.18)';
       ctx.fill();
       // レギュレーションの全幅
       for (const l of groundLines) {
@@ -256,7 +340,44 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
       order.sort((a, b) => a.d - b.d);
       const hits: typeof st.hits = [];
       const highlight = st.hoverSlot ?? st.activeSlot;
-      for (const { i, light } of order) {
+      if (skeleton) {
+        // スケルトン：裏の面も含めて全部の線を光らせる（加算合成なので描く順は関係ない）
+        const paths = faces.map((f) => {
+          const path = new Path2D();
+          f.pts.forEach((p, k) => {
+            const [x, y] = toScreen(p);
+            if (k === 0) path.moveTo(x, y);
+            else path.lineTo(x, y);
+          });
+          path.closePath();
+          return path;
+        });
+        const front = new Map(order.map((o) => [o.i, o.light]));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineJoin = 'round';
+        for (let i = 0; i < faces.length; i++) {
+          const f = faces[i];
+          const light = front.get(i);
+          const isFront = light !== undefined;
+          const hot = !!highlight && f.slot === highlight;
+          const [r, g, b] = hot ? [120, 230, 255] : holoTint(f.color);
+          ctx.fillStyle = `rgba(${r},${g},${b},${isFront ? 0.03 + 0.06 * (light ?? 0) : 0.015})`;
+          ctx.fill(paths[i]);
+          // 光のにじみ（太く薄い線）と芯（細く明るい線）
+          ctx.strokeStyle = `rgba(${r},${g},${b},${hot ? 0.35 : 0.09})`;
+          ctx.lineWidth = (hot ? 5 : 3.2) * dpr;
+          ctx.stroke(paths[i]);
+          ctx.strokeStyle = `rgba(${Math.min(255, r + 90)},${Math.min(255, g + 70)},255,${hot ? 1 : isFront ? 0.5 : 0.2})`;
+          ctx.lineWidth = (hot ? 1.3 : 0.7) * dpr;
+          ctx.stroke(paths[i]);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        for (const { i } of order) {
+          const f = faces[i];
+          if (f.slot) hits.push({ path: paths[i], slot: f.slot as SlotKey, label: f.label, see: f.alpha < 1 });
+        }
+      }
+      for (const { i, light } of skeleton ? [] : order) {
         const f = faces[i];
         const path = new Path2D();
         f.pts.forEach((p, k) => {
@@ -413,7 +534,7 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
     <div className="m3d">
       <div
         ref={wrapRef}
-        className="m3d-stage"
+        className={`m3d-stage${mode === 'skeleton' ? ' is-skeleton' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -444,6 +565,18 @@ export function Machine3D({ build, parts, stats, maxWidthMm, onSlotClick, active
           <Icon name="cyclone" size="1.1em" />
           {spinning ? '回転を止める' : '回す'}
         </button>
+        <div className="seg" role="group" aria-label="表示">
+          {(
+            [
+              ['skeleton', 'スケルトン'],
+              ['solid', 'ソリッド'],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} type="button" className={`chip chip--sm${mode === k ? ' is-active' : ''}`} aria-pressed={mode === k} onClick={() => changeMode(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="seg" role="group" aria-label="見る向き">
           {(Object.keys(VIEWS) as ViewKey[]).map((k) => (
             <button key={k} type="button" className="chip chip--sm" onClick={() => setView(k)}>

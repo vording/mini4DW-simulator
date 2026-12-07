@@ -3038,3 +3038,20 @@ input[aria-invalid='true'] {
   width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+
+/* スケルトン（ホログラム）表示：背景は canvas で暗く塗る */
+.m3d-stage.is-skeleton {
+  background: #02050d;
+  overflow: hidden;
+}
+.m3d-stage.is-skeleton .m3d-readout--left,
+.m3d-stage.is-skeleton .m3d-readout small {
+  color: #8fb8e8;
+}
+.m3d-stage.is-skeleton .m3d-speed {
+  color: #e6f3ff;
+}
+.m3d-stage.is-skeleton .m3d-tip {
+  color: #e6f3ff;
+  background: rgba(40, 120, 255, 0.3);
+}

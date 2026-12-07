@@ -181,9 +181,9 @@ export function buildScene(build: MachineBuild, parts: Part[], opts: { showBody?
     for (const side of [-1, 1]) {
       const extra = { slot: 'tire' as const, label: tire?.name ?? 'タイヤ未装着' };
       const z = (side * tread) / 2;
-      faces.push(...cylinder([px(pct), tireD / 2, z], 'z', tireD / 2, tireW, tire ? C.tire : C.empty, tire ? C.tire : C.empty, extra));
+      faces.push(...cylinder([px(pct), tireD / 2, z], 'z', tireD / 2, tireW, tire ? C.tire : C.empty, tire ? C.tire : C.empty, extra, 28));
       // ホイール（タイヤより少し外に出す）
-      faces.push(...cylinder([px(pct), tireD / 2, z + side * 0.4], 'z', tireD * 0.3, tireW + 0.8, C.wheel, C.wheel, extra, 12));
+      faces.push(...cylinder([px(pct), tireD / 2, z + side * 0.4], 'z', tireD * 0.3, tireW + 0.8, C.wheel, C.wheel, extra, 16));
     }
     // 車軸
     faces.push(...cylinder([px(pct), tireD / 2, 0], 'z', 1, tread - tireW, C.post, C.post, {}, 6));
