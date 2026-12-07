@@ -20,15 +20,49 @@ export type PartCategory = (typeof PART_CATEGORIES)[number];
 export const PART_MATERIALS = ['FRP', 'カーボン', 'アルミ', 'プラ', 'ステンレス', 'ゴム', 'その他'] as const;
 export type PartMaterial = (typeof PART_MATERIALS)[number] | '';
 
-/** カテゴリごとのスペック。数値は未入力なら null */
+/** カテゴリごとのスペック（シミュレーションへの効果）。数値は未入力なら null */
 export type PartSpec =
-  | { kind: 'chassis'; lengthMm: number | null; heightMm: number | null; groundClearanceMm: number | null }
+  | {
+      kind: 'chassis';
+      lengthMm: number | null;
+      heightMm: number | null;
+      groundClearanceMm: number | null;
+      /** 駆動効率(%)。モーターの力のうちタイヤに伝わる割合 */
+      efficiencyPct: number | null;
+      /** 安定性への補正(pt)。重心・モーター位置などの違い */
+      stabilityPt: number | null;
+    }
   | { kind: 'motor'; rpm: number | null; stallTorqueMNm: number | null }
   | { kind: 'gear'; ratio: number | null }
-  | { kind: 'tire'; diameterMm: number | null }
+  | {
+      kind: 'tire';
+      diameterMm: number | null;
+      /** グリップ（摩擦係数 μ）。発進時に空転しない上限 */
+      grip: number | null;
+      /** 転がり抵抗(%)。標準 = 100 */
+      rollingPct: number | null;
+    }
   | { kind: 'battery'; voltage: number | null }
-  | { kind: 'roller'; diameterMm: number | null }
+  | {
+      kind: 'roller';
+      diameterMm: number | null;
+      /** コーナーでの摩擦(%)。プラローラー = 100、ベアリング入りは小さい */
+      frictionPct: number | null;
+    }
   | { kind: 'stay'; mountWidthMm: number | null }
+  | { kind: 'bearing'; /** 駆動ロスの低減（効率に足す %） */ efficiencyGainPct: number | null }
+  | {
+      kind: 'body';
+      /** 空気抵抗(%)。標準 = 100 */
+      dragPct: number | null;
+      stabilityPt: number | null;
+    }
+  | {
+      /** ブレーキ・マスダンパー・その他：安定性とコーナーへの効果 */
+      kind: 'effect';
+      stabilityPt: number | null;
+      cornerPt: number | null;
+    }
   | { kind: 'none' };
 
 export type SpecKind = PartSpec['kind'];
@@ -46,9 +80,9 @@ export interface Part {
   weightG: number | null;
   spec: PartSpec;
   memo: string;
-  /** タミヤの品番（ITEM xxxxx）。自作・目安データは null */
+  /** タミヤの品番（ITEM xxxxx）。任意 */
   itemNo: string | null;
-  /** アプリ同梱のデータ（タミヤ製品カタログ・キット付属品の目安）なら true。編集・削除は可能 */
+  /** アプリ同梱の目安データなら true（編集・削除は可能） */
   builtin: boolean;
   updatedAt: string;
 }
@@ -155,7 +189,7 @@ export interface RpmSettings {
 }
 
 // ---------- 永続化 ----------
-export const SCHEMA_VERSION = 3 as const;
+export const SCHEMA_VERSION = 4 as const;
 
 export interface AppData {
   schemaVersion: typeof SCHEMA_VERSION;

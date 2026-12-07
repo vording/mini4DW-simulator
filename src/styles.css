@@ -1646,9 +1646,9 @@ input[aria-invalid='true'] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@media (min-width: 1380px) {
+@media (min-width: 1100px) {
   .dash-stats .stat-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -2530,4 +2530,52 @@ input[aria-invalid='true'] {
 .stat-diff .muted {
   white-space: nowrap;
   font-size: 0.9em;
+}
+
+/* パーツ棚：名前だけのコンパクト表示。装着中は枠で示す */
+.shelf-item {
+  padding: 5px 8px;
+}
+.shelf-item .shelf-name {
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+.shelf-item.is-equipped {
+  border-color: var(--c-cyan);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+.shelf-item.is-equipped .shelf-name::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 2px 0;
+  border-radius: 50%;
+  background: var(--c-cyan);
+  box-shadow: 0 0 6px var(--c-cyan);
+}
+
+/* 反映中の係数 */
+.factor-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 6px;
+  margin: 10px 0 0;
+}
+.factor-list div {
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(var(--well-rgb), 0.5);
+  border: 1px solid rgba(var(--line-rgb), 0.14);
+  text-align: center;
+}
+.factor-list dt {
+  white-space: nowrap;
+  font-size: 0.68rem;
+  color: var(--c-muted);
+}
+.factor-list dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }

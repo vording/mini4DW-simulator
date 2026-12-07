@@ -24,7 +24,7 @@ export function NumberField({ label, value, onChange, unit, placeholder, options
         <input
           id={id}
           type="text"
-          inputMode={options?.integer ? 'numeric' : 'decimal'}
+          inputMode={(options?.min ?? 0) < 0 ? 'text' : options?.integer ? 'numeric' : 'decimal'}
           autoComplete="off"
           value={value}
           placeholder={placeholder}

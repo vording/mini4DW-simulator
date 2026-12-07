@@ -9,7 +9,7 @@ import type {
   RpmMeasurement,
 } from '../types';
 import { NUMERIC_SPEC_KEYS, PART_CATEGORIES, PART_MATERIALS, SCHEMA_VERSION } from '../types';
-import { catalogParts, createDefaultData, DEFAULT_RPM_SETTINGS, kitParts, LEGACY_BUILTIN_MOTOR_NAMES } from '../storage/defaults';
+import { createDefaultData, defaultParts, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
 import { equippedIds } from './parts';
 import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, specForCategory } from './parts';
 import { newId } from './id';
@@ -33,7 +33,7 @@ export function exportFileName(now = new Date()): string {
 }
 
 /** migratedFrom: 旧形式から変換したときの元のバージョン */
-export type ImportResult = { ok: true; data: AppData; migratedFrom?: 1 | 2 } | { ok: false; error: string };
+export type ImportResult = { ok: true; data: AppData; migratedFrom?: 1 | 2 | 3 } | { ok: false; error: string };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -68,19 +68,24 @@ function checkRegulationSet(v: unknown, i: number): RegulationSet {
   return { id: v.id, name: v.name, limits, allowedMotors: motors as string[], allowedBatteries: batteries as string[] };
 }
 
-function checkSpec(v: unknown, category: Part['category'], w: string): PartSpec {
+/**
+ * スペックを検証する。lenient（旧形式の変換時）なら種類の違い・項目の不足を許し、使える値だけ引き継ぐ
+ */
+function checkSpec(v: unknown, category: Part['category'], w: string, lenient: boolean): PartSpec {
   const kind = SPEC_KIND_BY_CATEGORY[category];
-  assert(isObj(v) && v.kind === kind, `${w} のスペックの種類が不正です`);
+  assert(isObj(v) && (lenient || v.kind === kind), `${w} のスペックの種類が不正です`);
   const spec = emptySpec(kind) as unknown as Record<string, unknown>;
   for (const f of SPEC_FIELDS[kind]) {
-    const val = v[f.key];
-    assert(isNumOrNull(val), `${w} のスペック（${f.label}）が不正です`);
+    const val = (v as Obj)[f.key] ?? null;
+    const ok = val === null || (isNum(val) && (f.allowNegative || val >= 0));
+    if (lenient && !ok) continue;
+    assert(ok, `${w} のスペック（${f.label}）が不正です`);
     spec[f.key] = val;
   }
   return spec as unknown as PartSpec;
 }
 
-function checkPart(v: unknown, i: number): Part {
+function checkPart(v: unknown, i: number, lenient = false): Part {
   const w = `パーツ[${i + 1}]`;
   assert(isObj(v) && isStr(v.id) && isStr(v.name) && v.name.trim() !== '', `${w} の名前が不正です`);
   assert((PART_CATEGORIES as readonly unknown[]).includes(v.category), `${w} のカテゴリが不正です`);
@@ -97,7 +102,7 @@ function checkPart(v: unknown, i: number): Part {
     ownedQty: v.ownedQty,
     unitPrice: v.unitPrice as number | null,
     weightG: v.weightG as number | null,
-    spec: checkSpec(v.spec, category, w),
+    spec: checkSpec(v.spec, category, w, lenient),
     memo: isStr(v.memo) ? v.memo : '',
     itemNo: isStr(v.itemNo) && v.itemNo.trim() !== '' ? v.itemNo.trim() : null,
     builtin: v.builtin === true,
@@ -170,8 +175,8 @@ function checkMeasurement(v: unknown, i: number): RpmMeasurement {
   };
 }
 
-function validateV3(d: Obj): AppData {
-  const parts = arr(d.parts, 'parts').map(checkPart);
+function validateLatest(d: Obj, lenient = false): AppData {
+  const parts = arr(d.parts, 'parts').map((p, i) => checkPart(p, i, lenient));
   const partIds = new Set(parts.map((p) => p.id));
   const builds = arr(d.builds, 'builds').map((b, i) => checkBuild(b, i, partIds));
   assert(builds.length >= 1, 'マシン構成が1つもありません');
@@ -267,31 +272,28 @@ function migrateV1(d: Obj): AppData {
 }
 
 /**
- * v2 → v3：タミヤ製品カタログを取り込む。
- * - 旧仮データ（builtin）のうち、所持数 0・どの構成でも未使用・回転数の記録もないものは削除する
- * - キット付属品の目安データとカタログ品を追加する（同名・同品番が既にあれば追加しない）
- * - レギュレーションの使用可能モーターに旧仮データのモーター名が入っていれば、カタログのモーター名を追加する
+ * v2・v3 → v4：同梱パーツを効果つきの汎用パーツに入れ替える。
+ * - 旧同梱パーツ（builtin）のうち、所持数 0・どの構成でも未使用・回転数の記録もないものは削除する
+ * - 残したパーツのスペックは新しい形式に変換し、使える値だけ引き継ぐ（効果の項目は未入力）
+ * - 新しい汎用パーツを追加する（同名のパーツが既にあれば追加しない）
+ * - レギュレーションの使用可能モーターに旧同梱モーターの名前が入っていれば、新しいモーター名を追加する
  */
-export function migrateV2(d: Obj): AppData {
-  const v2 = validateV3(d);
+export function migrateBuiltinParts(d: Obj): AppData {
+  const old = validateLatest(d, true);
   const used = new Set<string>();
-  for (const b of v2.builds) for (const id of equippedIds(b.slots)) used.add(id);
-  for (const m of v2.rpmMeasurements) if (m.partId) used.add(m.partId);
-  const kept = v2.parts.filter((p) => !(p.builtin && p.itemNo === null && p.ownedQty === 0 && !used.has(p.id)));
+  for (const b of old.builds) for (const id of equippedIds(b.slots)) used.add(id);
+  for (const m of old.rpmMeasurements) if (m.partId) used.add(m.partId);
+  const oldBuiltinMotors = new Set(old.parts.filter((p) => p.builtin && p.category === 'モーター').map((p) => p.name));
+  const kept = old.parts.filter((p) => !(p.builtin && p.ownedQty === 0 && !used.has(p.id)));
   const names = new Set(kept.map((p) => p.name));
-  const items = new Set(kept.flatMap((p) => (p.itemNo ? [p.itemNo] : [])));
-  const added = [
-    ...kitParts().filter((p) => !names.has(p.name)),
-    ...catalogParts().filter((p) => !items.has(p.itemNo ?? '')),
-  ];
-  const parts = [...kept, ...added];
-  const catalogMotors = [...new Set(added.filter((p) => p.category === 'モーター' && p.itemNo).map((p) => p.name))];
-  const regulationSets = v2.regulationSets.map((r) =>
-    r.allowedMotors.some((m) => LEGACY_BUILTIN_MOTOR_NAMES.includes(m))
-      ? { ...r, allowedMotors: [...new Set([...r.allowedMotors, ...catalogMotors])] }
+  const added = defaultParts().filter((p) => !names.has(p.name));
+  const newMotors = added.filter((p) => p.category === 'モーター').map((p) => p.name);
+  const regulationSets = old.regulationSets.map((r) =>
+    r.allowedMotors.some((m) => oldBuiltinMotors.has(m))
+      ? { ...r, allowedMotors: [...new Set([...r.allowedMotors, ...newMotors])] }
       : r,
   );
-  return { ...v2, parts, regulationSets };
+  return { ...old, parts: [...kept, ...added], regulationSets };
 }
 
 /** AppData として検証する（localStorage の読み込みにも使う）。旧形式は変換する */
@@ -299,9 +301,11 @@ export function validateAppData(d: unknown): ImportResult {
   try {
     assert(isObj(d), 'データの形式が不正です');
     if (d.schemaVersion === 1) return { ok: true, data: migrateV1(d), migratedFrom: 1 };
-    if (d.schemaVersion === 2) return { ok: true, data: migrateV2(d), migratedFrom: 2 };
+    if (d.schemaVersion === 2 || d.schemaVersion === 3) {
+      return { ok: true, data: migrateBuiltinParts(d), migratedFrom: d.schemaVersion };
+    }
     assert(d.schemaVersion === SCHEMA_VERSION, `対応していないデータバージョンです（${String(d.schemaVersion)}）`);
-    return { ok: true, data: validateV3(d) };
+    return { ok: true, data: validateLatest(d) };
   } catch (e) {
     if (e instanceof ValidationError) return { ok: false, error: e.message };
     throw e;

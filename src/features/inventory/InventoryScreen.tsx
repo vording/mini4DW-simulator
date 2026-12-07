@@ -130,8 +130,7 @@ export function InventoryScreen() {
                     <span className={`own own--${p.ownedQty > 0 ? 'yes' : 'no'}`}>{p.ownedQty > 0 ? '持ってる' : '持ってない'}</span>
                     <span className="tag-plain">{p.category}</span>
                     {p.material && <span className="tag-plain">{p.material}</span>}
-                    {p.itemNo && <span className="tag-plain tag-plain--dim">ITEM {p.itemNo}</span>}
-                    {p.builtin && !p.itemNo && <span className="tag-plain tag-plain--dim">目安データ</span>}
+                    {p.builtin && <span className="tag-plain tag-plain--dim">目安データ</span>}
                   </div>
                   <div className="part-name">{p.name}</div>
                   <div className="part-spec">{specSummary(p) || <span className="muted">スペック未入力</span>}</div>

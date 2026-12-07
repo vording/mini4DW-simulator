@@ -42,7 +42,7 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
       <input
         type="search"
         className="search"
-        placeholder="パーツ名・品番で検索"
+        placeholder="パーツ名で検索"
         aria-label="パーツ棚を検索"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -88,18 +88,9 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
           const count = equippedCount(slots, p.id);
           const targets = targetSlot ? [targetSlot] : slotsForCategory(p.category);
           return (
-            <li key={p.id} className="shelf-item">
+            <li key={p.id} className={`shelf-item${count > 0 ? ' is-equipped' : ''}`} title={specSummary(p)}>
               <div className="shelf-main">
-                <div className="shelf-name">
-                  {p.name}
-                  {count > 0 && <span className="badge badge--equipped">装着中×{count}</span>}
-                </div>
-                <div className="shelf-spec">
-                  <span className={`own own--${p.ownedQty > 0 ? 'yes' : 'no'}`}>
-                    {p.ownedQty > 0 ? `持ってる×${p.ownedQty}` : '持ってない'}
-                  </span>
-                  {specSummary(p)}
-                </div>
+                <div className="shelf-name">{p.name}</div>
               </div>
               <div className="shelf-actions">
                 {targets.map((t) => {

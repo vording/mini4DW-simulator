@@ -7,6 +7,7 @@ import { DESKTOP_QUERY, useMediaQuery } from '../../components/useMediaQuery';
 import { useAppData } from '../../storage/AppDataContext';
 import { emptyBuild } from '../../storage/defaults';
 import { ACCEL_DISTANCE_M, computeBuildStats, toMachineSpec, type BuildStats } from '../../logic/build';
+import { DEFAULT_ACCEL } from '../../logic/accel';
 import { checkMachine, formatLimit, SPEC_META, summarize } from '../../logic/regulation';
 import { buildScores, SCORE_AXES, weightBreakdown } from '../../logic/score';
 import { formatYen } from '../../logic/inventory';
@@ -213,8 +214,9 @@ export function BuildScreen() {
   const checks = checkMachine(toMachineSpec(stats), regSet);
   const checkSum = summarize(checks);
   const baseCheckSum = baseStats ? summarize(checkMachine(toMachineSpec(baseStats), regSet)) : null;
-  const scores = buildScores(stats, checkSum, equippedIds(build.slots).length);
-  const baseScores = baseStats && baseBuild && baseCheckSum ? buildScores(baseStats, baseCheckSum, equippedIds(baseBuild.slots).length) : null;
+  const scores = buildScores(stats, checkSum);
+  const baseScores = baseStats && baseCheckSum ? buildScores(baseStats, baseCheckSum) : null;
+  const chassisList = data.parts.filter((p) => p.category === 'シャーシ');
   const breakdown = weightBreakdown(build, data.parts);
 
   const setBuild = (fn: (b: MachineBuild) => MachineBuild) =>
@@ -336,7 +338,25 @@ export function BuildScreen() {
           </Panel>
         )}
 
-          <Panel title={build.name} className="dash-diagram" right={<span className="muted small">図を押すとパーツを選べます</span>}>
+          <Panel
+            title={build.name}
+            className="dash-diagram"
+            right={
+              <select
+                className="select-sm"
+                aria-label="シャーシの種類"
+                value={build.slots.chassis ?? ''}
+                onChange={(e) => setBuild((x) => ({ ...x, slots: { ...x.slots, chassis: e.target.value || null } }))}
+              >
+                <option value="">シャーシを選ぶ</option>
+                {chassisList.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            }
+          >
             <Hub stats={stats}>
               <MachineDiagram
                 build={build}
@@ -378,9 +398,14 @@ export function BuildScreen() {
                 better="up"
               />
               <StatTile label="総重量" value={stats.weightG > 0 ? stats.weightG : null} unit="g" base={b ? b.weightG : null} better="down" />
+              <StatTile label="コーナー" value={stats.corner} unit="/100" digits={0} base={b?.corner} better="up" />
+              <StatTile label="安定性" value={stats.stability} unit="/100" digits={0} base={b?.stability} better="up" />
               <StatTile label="全幅" value={stats.dims.widthMm.value} unit="mm" base={b?.dims.widthMm.value} />
               <StatTile label="ローラー" value={stats.rollerCount} unit="個" digits={0} base={b?.rollerCount} />
             </div>
+            {stats.accel?.slipAtStart && !stats.accel.cannotStart && (
+              <p className="note">発進時はタイヤのグリップが足りず空転する計算です（グリップの高いタイヤや重量で改善）。</p>
+            )}
             {stats.accel?.cannotStart && <p className="banner banner--error">駆動力が抵抗に負けて発進できない計算です（トルク・重量を確認してください）。</p>}
             {stats.warnings.length > 0 && (
               <ul className="warn-list">
@@ -399,9 +424,27 @@ export function BuildScreen() {
                 { label: build.name, result: stats.accel, className: 's-main' },
               ]}
             />
+            <dl className="factor-list">
+              <div>
+                <dt>駆動効率</dt>
+                <dd>{Math.round(stats.factors.efficiency * 100)}%</dd>
+              </div>
+              <div>
+                <dt>転がり抵抗</dt>
+                <dd>{Math.round((stats.factors.rollingResistance / DEFAULT_ACCEL.rollingResistance) * 100)}%</dd>
+              </div>
+              <div>
+                <dt>空気抵抗</dt>
+                <dd>{Math.round((stats.factors.dragArea / DEFAULT_ACCEL.dragArea) * 100)}%</dd>
+              </div>
+              <div>
+                <dt>グリップ</dt>
+                <dd>{stats.factors.grip === null ? '—' : `μ ${stats.factors.grip}`}</dd>
+              </div>
+            </dl>
             <p className="note">
-              モーターの回転数・トルク、ギア比、タイヤ径、重量、電池の電圧から計算した直線{ACCEL_DISTANCE_M}mの理論値です。
-              スリップやコースの起伏は含みません。
+              モーター・ギア比・タイヤ・重量・電池に加え、シャーシとベアリングの駆動効率、タイヤの転がり抵抗とグリップ、ボディの空気抵抗を反映した直線
+              {ACCEL_DISTANCE_M}mの理論値です。コースの起伏は含みません。
             </p>
           </Panel>
 

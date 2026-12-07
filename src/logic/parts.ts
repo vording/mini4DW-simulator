@@ -8,28 +8,35 @@ export const SPEC_KIND_BY_CATEGORY: Record<PartCategory, SpecKind> = {
   電池: 'battery',
   ローラー: 'roller',
   ステー: 'stay',
-  ベアリング: 'none',
-  ブレーキ: 'none',
-  マスダンパー: 'none',
-  ボディ: 'none',
-  その他: 'none',
+  ベアリング: 'bearing',
+  ブレーキ: 'effect',
+  マスダンパー: 'effect',
+  ボディ: 'body',
+  その他: 'effect',
 };
 
 export function emptySpec(kind: SpecKind): PartSpec {
   switch (kind) {
     case 'chassis':
-      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null };
+      return { kind, lengthMm: null, heightMm: null, groundClearanceMm: null, efficiencyPct: null, stabilityPt: null };
     case 'motor':
       return { kind, rpm: null, stallTorqueMNm: null };
     case 'gear':
       return { kind, ratio: null };
     case 'tire':
+      return { kind, diameterMm: null, grip: null, rollingPct: null };
     case 'roller':
-      return { kind, diameterMm: null };
+      return { kind, diameterMm: null, frictionPct: null };
     case 'battery':
       return { kind, voltage: null };
     case 'stay':
       return { kind, mountWidthMm: null };
+    case 'bearing':
+      return { kind, efficiencyGainPct: null };
+    case 'body':
+      return { kind, dragPct: null, stabilityPt: null };
+    case 'effect':
+      return { kind, stabilityPt: null, cornerPt: null };
     case 'none':
       return { kind };
   }
@@ -46,6 +53,8 @@ export interface SpecFieldMeta {
   unit: string;
   integer?: boolean;
   exclusiveMin?: boolean;
+  /** マイナスの値も入力できる */
+  allowNegative?: boolean;
   hint?: string;
 }
 
@@ -54,16 +63,34 @@ export const SPEC_FIELDS: Record<SpecKind, SpecFieldMeta[]> = {
     { key: 'lengthMm', label: '全長', unit: 'mm', exclusiveMin: true, hint: 'ステー・ローラーを除いた長さ' },
     { key: 'heightMm', label: '全高', unit: 'mm', exclusiveMin: true },
     { key: 'groundClearanceMm', label: '最低地上高', unit: 'mm' },
+    { key: 'efficiencyPct', label: '駆動効率', unit: '%', exclusiveMin: true, hint: 'モーターの力がタイヤに伝わる割合（標準 70%）' },
+    { key: 'stabilityPt', label: '安定性補正', unit: 'pt', allowNegative: true, hint: '重心の低さ・モーター位置などによる補正' },
   ],
   motor: [
     { key: 'rpm', label: '回転数', unit: 'rpm', integer: true, exclusiveMin: true, hint: '電圧3Vでの無負荷回転数' },
     { key: 'stallTorqueMNm', label: '最大トルク', unit: 'mN·m', exclusiveMin: true, hint: '停止時（ストール）のトルク' },
   ],
   gear: [{ key: 'ratio', label: 'ギア比', unit: ': 1', exclusiveMin: true }],
-  tire: [{ key: 'diameterMm', label: '直径', unit: 'mm', exclusiveMin: true }],
+  tire: [
+    { key: 'diameterMm', label: '直径', unit: 'mm', exclusiveMin: true },
+    { key: 'grip', label: 'グリップ', unit: 'μ', exclusiveMin: true, hint: '大きいほど発進で空転しにくい（ハード 0.8 前後）' },
+    { key: 'rollingPct', label: '転がり抵抗', unit: '%', exclusiveMin: true, hint: '標準 100。小さいほど伸びる' },
+  ],
   battery: [{ key: 'voltage', label: '実効電圧（2本）', unit: 'V', exclusiveMin: true, hint: '走行中（負荷時）の電圧の目安' }],
-  roller: [{ key: 'diameterMm', label: '直径', unit: 'mm', exclusiveMin: true }],
+  roller: [
+    { key: 'diameterMm', label: '直径', unit: 'mm', exclusiveMin: true },
+    { key: 'frictionPct', label: '摩擦', unit: '%', exclusiveMin: true, hint: 'プラローラー 100。ベアリング入りは小さい' },
+  ],
   stay: [{ key: 'mountWidthMm', label: 'ローラー取付幅', unit: 'mm', exclusiveMin: true, hint: '左右のローラー軸の間隔' }],
+  bearing: [{ key: 'efficiencyGainPct', label: '駆動効率アップ', unit: '%', hint: 'シャーシの駆動効率に足される' }],
+  body: [
+    { key: 'dragPct', label: '空気抵抗', unit: '%', exclusiveMin: true, hint: '標準 100' },
+    { key: 'stabilityPt', label: '安定性', unit: 'pt', allowNegative: true },
+  ],
+  effect: [
+    { key: 'stabilityPt', label: '安定性', unit: 'pt', allowNegative: true, hint: 'ジャンプ・着地の安定' },
+    { key: 'cornerPt', label: 'コーナー', unit: 'pt', allowNegative: true, hint: 'コーナーの抜けやすさ（ブレーキはマイナス）' },
+  ],
   none: [],
 };
 
@@ -77,11 +104,18 @@ export function specSummary(part: Part): string {
   const parts = SPEC_FIELDS[part.spec.kind]
     .map((f) => {
       const v = specValue(part.spec, f.key);
-      return v === null ? null : `${f.label} ${v.toLocaleString('ja-JP')}${f.unit === ': 1' ? ':1' : f.unit}`;
+      if (v === null) return null;
+      const num = `${f.allowNegative && v > 0 ? '+' : ''}${v.toLocaleString('ja-JP')}`;
+      return `${f.label} ${num}${f.unit === ': 1' ? ':1' : f.unit}`;
     })
     .filter((s): s is string => s !== null);
   if (part.weightG !== null) parts.unshift(`${part.weightG}g`);
   return parts.join(' / ');
+}
+
+/** フォーム入力用の数値チェック条件 */
+export function specFieldOptions(f: SpecFieldMeta) {
+  return { integer: f.integer, exclusiveMin: f.exclusiveMin, min: f.allowNegative ? -100 : 0, max: f.allowNegative ? 100 : undefined };
 }
 
 export const isOwned = (p: Part) => p.ownedQty > 0;

@@ -6,7 +6,8 @@
  * - 回転数・トルクは電圧に比例（基準電圧 3.0V）
  * - 駆動力 F = η × T × ギア比 ÷ タイヤ半径
  * - 抵抗 = 転がり抵抗 Crr × m × g ＋ 空気抵抗 ½ρ CdA v²
- * - タイヤのスリップ・回転部分の慣性・電池の電圧降下は考えない
+ * - 4輪駆動なので、駆動力はタイヤのグリップ μ × m × g を超えない（超える分は空転）
+ * - 回転部分の慣性・電池の電圧降下は考えない
  */
 export const NOMINAL_VOLTAGE = 3.0;
 
@@ -23,6 +24,8 @@ export interface AccelParams {
   rollingResistance?: number;
   /** 空気抵抗 Cd×A (m²) */
   dragArea?: number;
+  /** タイヤのグリップ（摩擦係数）。省略時は空転を考えない */
+  grip?: number;
 }
 
 export interface AccelSample {
@@ -43,6 +46,8 @@ export interface AccelResult {
   noLoadSpeed: number;
   /** 発進時に駆動力が抵抗を上回らない */
   cannotStart: boolean;
+  /** 発進時にグリップが足りず空転している（駆動力がグリップで頭打ち） */
+  slipAtStart: boolean;
 }
 
 const G = 9.81;
@@ -78,11 +83,13 @@ export function simulateStraight(
   const r = p.tireDiameterMm / 2000; // m
   const m = p.massG / 1000; // kg
   const noLoadSpeed = (omega0 / p.gearRatio) * r;
+  const gripLimit = p.grip !== undefined && p.grip > 0 ? p.grip * m * G : Infinity;
+  const slipAtStart = (eta * ts * p.gearRatio) / r > gripLimit;
 
   const driveForce = (v: number) => {
     const omegaMotor = (v / r) * p.gearRatio;
     const torque = Math.max(0, ts * (1 - omegaMotor / omega0));
-    return (eta * torque * p.gearRatio) / r;
+    return Math.min((eta * torque * p.gearRatio) / r, gripLimit);
   };
   const resist = (v: number) => crr * m * G + 0.5 * AIR_DENSITY * cda * v * v;
 
@@ -131,7 +138,7 @@ export function simulateStraight(
     }
   }
 
-  return { samples, timeToDistance, speedAtDistance, terminalSpeed, noLoadSpeed, cannotStart };
+  return { samples, timeToDistance, speedAtDistance, terminalSpeed, noLoadSpeed, cannotStart, slipAtStart };
 }
 
 /** 理論最高速度(km/h)。速度 = (rpm ÷ ギア比) × タイヤ直径 × π × 60 ÷ 1,000,000（電圧補正つき） */

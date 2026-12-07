@@ -2,18 +2,18 @@ import type { AppData, MachineBuild, Part, PartCategory, PartMaterial, PartSpec,
 import { SCHEMA_VERSION } from '../types';
 import { newId } from '../logic/id';
 import { emptySlots } from '../logic/parts';
-import { TAMIYA_CATALOG } from './tamiyaCatalog';
 
 const NOW = () => new Date().toISOString();
 
-const KIT_MEMO = 'キット付属品の目安データです（実物に合わせて編集してください）';
+const MEMO = '目安データです（実物に合わせて編集してください）';
 
-function kit(
+function p(
   name: string,
   category: PartCategory,
   weightG: number | null,
   spec: PartSpec,
   material: PartMaterial = '',
+  memo = MEMO,
 ): Part {
   return {
     id: newId(),
@@ -24,71 +24,130 @@ function kit(
     unitPrice: null,
     weightG,
     spec,
-    memo: KIT_MEMO,
+    memo,
     itemNo: null,
     builtin: true,
     updatedAt: NOW(),
   };
 }
 
+const chassis = (
+  name: string,
+  weightG: number,
+  lengthMm: number,
+  heightMm: number,
+  efficiencyPct: number,
+  stabilityPt: number,
+  memo: string,
+) => p(name, 'シャーシ', weightG, { kind: 'chassis', lengthMm, heightMm, groundClearanceMm: 2, efficiencyPct, stabilityPt }, 'プラ', `${memo}。${MEMO}`);
+
+const motor = (name: string, rpm: number, stallTorqueMNm: number, memo: string) =>
+  p(name, 'モーター', 17, { kind: 'motor', rpm, stallTorqueMNm }, '', `${memo}。回転数は電圧3Vでの無負荷の目安。回転数タブで実測すると正確になります`);
+
+const tire = (name: string, weightG: number, diameterMm: number, grip: number, rollingPct: number, memo: string) =>
+  p(name, 'タイヤ', weightG, { kind: 'tire', diameterMm, grip, rollingPct }, 'ゴム', `${memo}。重量はホイール込み4本`);
+
+const roller = (name: string, weightG: number, diameterMm: number, frictionPct: number, material: PartMaterial) =>
+  p(name, 'ローラー', weightG, { kind: 'roller', diameterMm, frictionPct }, material, `重量は1個あたり。${MEMO}`);
+
+const effect = (name: string, category: PartCategory, weightG: number, stabilityPt: number, cornerPt: number, material: PartMaterial, memo: string) =>
+  p(name, category, weightG, { kind: 'effect', stabilityPt, cornerPt }, material, `${memo}。${MEMO}`);
+
 /**
- * キット付属品など、タミヤのパーツカタログにないものの目安データ。
- * 重量・寸法・電圧はいずれも目安の値。
+ * アプリ同梱の汎用パーツ（目安データ）。
+ * 重量・回転数・トルク・効果（安定性・コーナー・効率など）はいずれも目安の値で、実物とは異なる。
+ * 全パーツ「持ってない」（所持数 0）で始まる。
  */
-export function kitParts(): Part[] {
+export function defaultParts(): Part[] {
   return [
-    kit('キット標準シャーシ（目安）', 'シャーシ', 40, { kind: 'chassis', lengthMm: 150, heightMm: 45, groundClearanceMm: 2 }, 'プラ'),
-    kit('キット標準ギヤ 4:1（目安）', 'ギア', 3, { kind: 'gear', ratio: 4.0 }, 'プラ'),
-    kit('キット標準ギヤ 4.2:1（目安）', 'ギア', 3, { kind: 'gear', ratio: 4.2 }, 'プラ'),
-    kit('キット標準タイヤ 26mm（目安・4本）', 'タイヤ', 14, { kind: 'tire', diameterMm: 26 }, 'ゴム'),
-    kit('アルカリ電池（2本）', '電池', 46, { kind: 'battery', voltage: 2.8 }),
-    kit('ニッケル水素電池（2本）', '電池', 54, { kind: 'battery', voltage: 2.6 }),
-    kit('キット標準ローラー 13mm（目安）', 'ローラー', 1.5, { kind: 'roller', diameterMm: 13 }, 'プラ'),
-    kit('キット標準フロントステー（取付幅85mm・目安）', 'ステー', 4, { kind: 'stay', mountWidthMm: 85 }, 'プラ'),
-    kit('キット標準リヤステー（取付幅85mm・目安）', 'ステー', 4, { kind: 'stay', mountWidthMm: 85 }, 'プラ'),
-    kit('キット標準ボディ（目安）', 'ボディ', 12, { kind: 'none' }, 'プラ'),
+    // シャーシ：重量はシャフト・ターミナル・ギヤ込みの目安
+    chassis('スーパーIIシャーシ', 34, 155, 42, 68, 0, 'リヤモーター。軽くて扱いやすい定番'),
+    chassis('スーパーXXシャーシ', 37, 160, 42, 68, 2, 'リヤモーター。ホイールベースが長め'),
+    chassis('スーパーTZ-Xシャーシ', 32, 155, 40, 67, -2, 'リヤモーター。軽量・低重心だが剛性は低め'),
+    chassis('ARシャーシ', 35, 158, 42, 70, 2, 'リヤモーター。剛性が高く駆動効率が良い'),
+    chassis('VZシャーシ', 31, 155, 40, 70, 1, 'リヤモーター。AR系をさらに軽量化'),
+    chassis('FM-Aシャーシ', 35, 158, 42, 70, 4, 'フロントモーター。前寄りの重心で着地が安定'),
+    chassis('MSシャーシ', 39, 160, 42, 72, 6, 'ミッドシップ（両軸モーター）。重心が中央で安定'),
+    chassis('MAシャーシ', 38, 160, 42, 73, 6, 'ミッドシップ（両軸モーター）。駆動効率が高い'),
+
+    // モーター
+    motor('ノーマルモーター', 15000, 3.6, 'キット付属'),
+    motor('トルクチューン2モーター', 18000, 7.2, 'トルク型。登りや重いマシンに強い'),
+    motor('レブチューン2モーター', 19100, 5.4, '回転型。直線の伸び重視'),
+    motor('アトミックチューン2モーター', 18400, 6.6, 'バランス型'),
+    motor('ライトダッシュモーター', 21600, 6.4, 'ダッシュ系の入門'),
+    motor('ハイパーダッシュ3モーター', 25600, 6.6, 'ダッシュ系の定番'),
+    motor('パワーダッシュモーター', 29000, 7.0, 'ハイパワー・トルク寄り'),
+    motor('スプリントダッシュモーター', 31900, 6.2, 'ハイパワー・回転寄り'),
+
+    // ギヤ
+    p('超速ギヤ（3.5:1）', 'ギア', 3, { kind: 'gear', ratio: 3.5 }, 'プラ', `最高速重視。${MEMO}`),
+    p('ハイスピードEXギヤ（3.7:1）', 'ギア', 3, { kind: 'gear', ratio: 3.7 }, 'プラ', `速度と加速のバランス。${MEMO}`),
+    p('ハイスピードギヤ（4:1）', 'ギア', 3, { kind: 'gear', ratio: 4.0 }, 'プラ', `加速寄り。${MEMO}`),
+    p('標準ギヤ（4.2:1）', 'ギア', 3, { kind: 'gear', ratio: 4.2 }, 'プラ', `キット付属。${MEMO}`),
+    p('パワーギヤ（5:1）', 'ギア', 3, { kind: 'gear', ratio: 5.0 }, 'プラ', `トルク重視。登り・重いマシン向け。${MEMO}`),
+
+    // タイヤ
+    tire('大径ローハイトタイヤ（ハード）', 18, 31, 0.8, 100, '大径で最高速が伸びる。重く重心が高い'),
+    tire('大径ローフリクションタイヤ', 18, 31, 0.6, 85, '大径・低摩擦。よく転がるが空転しやすい'),
+    tire('ローハイトタイヤ（ハード）', 14, 26, 0.8, 100, '中径の定番'),
+    tire('ローハイトタイヤ（スーパーハード）', 14, 26, 0.65, 92, '跳ねにくく転がりが軽い'),
+    tire('ローハイトタイヤ（ソフト）', 14, 26, 1.0, 112, 'グリップが高く発進が強い。転がりは重い'),
+    tire('ローハイトタイヤ（ローフリクション）', 14, 26, 0.55, 82, 'コースとの摩擦が小さく伸びる'),
+    tire('小径ナロータイヤ', 11, 24, 0.75, 95, '小径・軽量。加速重視で最高速は控えめ'),
+    tire('中空ゴム小径タイヤ', 10, 24, 0.9, 105, '小径・軽量でグリップ高め'),
+
+    // 電池
+    p('アルカリ電池（2本）', '電池', 46, { kind: 'battery', voltage: 2.8 }, '', `走行中の電圧は目安。${MEMO}`),
+    p('ニッケル水素電池（2本）', '電池', 54, { kind: 'battery', voltage: 2.6 }, '', `公式大会の指定電池。走行中の電圧は目安。${MEMO}`),
+
+    // ローラー（重量は1個あたり）
+    roller('9mmプラローラー', 0.6, 9, 110, 'プラ'),
+    roller('13mmプラローラー', 1.0, 13, 100, 'プラ'),
+    roller('13mmベアリングローラー', 1.8, 13, 50, 'アルミ'),
+    roller('17mmアルミベアリングローラー', 2.2, 17, 42, 'アルミ'),
+    roller('19mmアルミベアリングローラー', 2.6, 19, 38, 'アルミ'),
+    roller('19mmプラリング付アルミベアリングローラー', 2.1, 19, 45, 'アルミ'),
+    roller('19mm低摩擦プラローラー', 1.3, 19, 70, 'プラ'),
+    roller('2段アルミローラー（13-12mm）', 2.4, 13, 60, 'アルミ'),
+    roller('ゴムリング付ローラー（13mm）', 1.4, 13, 150, 'ゴム'),
+
+    // ステー
+    p('標準フロントステー', 'ステー', 3, { kind: 'stay', mountWidthMm: 85 }, 'プラ', `キット付属。${MEMO}`),
+    p('標準リヤステー', 'ステー', 3, { kind: 'stay', mountWidthMm: 85 }, 'プラ', `キット付属。${MEMO}`),
+    p('FRPワイドステー', 'ステー', 4, { kind: 'stay', mountWidthMm: 86 }, 'FRP', `19mmローラーで全幅が規定ぎりぎりになる幅。${MEMO}`),
+    p('カーボンワイドステー', 'ステー', 3, { kind: 'stay', mountWidthMm: 86 }, 'カーボン', `FRPより軽く硬い。${MEMO}`),
+    p('アルミワイドステー', 'ステー', 6, { kind: 'stay', mountWidthMm: 86 }, 'アルミ', `重いが曲がりにくい。${MEMO}`),
+
+    // ベアリング（駆動効率アップ）
+    p('620スチールベアリング（4個）', 'ベアリング', 2, { kind: 'bearing', efficiencyGainPct: 2 }, 'ステンレス', `ホイール軸受け。${MEMO}`),
+    p('丸穴ボールベアリング（4個）', 'ベアリング', 2.4, { kind: 'bearing', efficiencyGainPct: 4 }, 'ステンレス', `ホイール軸受け。${MEMO}`),
+    p('ギヤ用ベアリングセット', 'ベアリング', 1.5, { kind: 'bearing', efficiencyGainPct: 2 }, 'ステンレス', `カウンターギヤなどの軸受け。${MEMO}`),
+
+    // ブレーキ（安定性＋、コーナー−）
+    effect('ブレーキスポンジ（1mm）', 'ブレーキ', 1, 6, -2, 'ゴム', '弱めのブレーキ'),
+    effect('ブレーキスポンジ（3mm）', 'ブレーキ', 1.5, 10, -5, 'ゴム', '強めのブレーキ。スピードは落ちやすい'),
+    effect('リヤブレーキステー＋スポンジ', 'ブレーキ', 4, 12, -4, 'FRP', 'リヤに張り出すブレーキ'),
+
+    // マスダンパー（安定性＋）
+    effect('マスダンパー（ライト・5g）', 'マスダンパー', 5, 6, 0, 'ステンレス', '着地の跳ねを抑える'),
+    effect('マスダンパー（ヘビー・10g）', 'マスダンパー', 10, 10, 0, 'ステンレス', 'よく効くが重くなる'),
+    effect('サイドマスダンパー', 'マスダンパー', 8, 8, 1, 'ステンレス', '左右に付けて横揺れも抑える'),
+    effect('ボールリンクマスダンパー', 'マスダンパー', 12, 14, 1, 'ステンレス', '動きが大きく制振効果が高い'),
+
+    // ボディ（空気抵抗）
+    p('標準ボディ', 'ボディ', 14, { kind: 'body', dragPct: 100, stabilityPt: 0 }, 'プラ', `キット付属。${MEMO}`),
+    p('クリヤーボディ（ポリカ）', 'ボディ', 6, { kind: 'body', dragPct: 100, stabilityPt: 0 }, 'プラ', `軽量。${MEMO}`),
+    p('肉抜きボディ', 'ボディ', 9, { kind: 'body', dragPct: 108, stabilityPt: 0 }, 'プラ', `軽いが空気抵抗はやや増える。${MEMO}`),
+    p('ウイング付きボディ', 'ボディ', 16, { kind: 'body', dragPct: 118, stabilityPt: 4 }, 'プラ', `ダウンフォースで安定するが抵抗が大きい。${MEMO}`),
+
+    // その他
+    effect('フロントスライドダンパー', 'その他', 6, 6, 6, 'FRP', '壁への当たりをいなしてコーナーを抜けやすくする'),
+    effect('リヤスライドダンパー', 'その他', 7, 6, 5, 'FRP', '同上（リヤ）'),
+    effect('スタビポール（ゴムリング付）', 'その他', 1.5, 4, -2, 'プラ', 'コースアウト防止。壁に当たると減速'),
+    effect('フロントアンダーガード', 'その他', 2, 2, 0, 'プラ', '着地時の引っかかり防止'),
   ];
 }
-
-/** タミヤ公式のパーツ一覧から作ったパーツ（全て「持ってない」で始まる） */
-export function catalogParts(): Part[] {
-  const now = NOW();
-  return TAMIYA_CATALOG.map((c) => ({
-    id: newId(),
-    name: c.name,
-    category: c.category,
-    material: c.material,
-    ownedQty: 0,
-    unitPrice: c.price,
-    weightG: c.weightG,
-    spec: structuredClone(c.spec),
-    memo: c.memo,
-    itemNo: c.itemNo,
-    builtin: true,
-    updatedAt: now,
-  }));
-}
-
-export function defaultParts(): Part[] {
-  return [...kitParts(), ...catalogParts()];
-}
-
-/** タミヤ製品ページのURL */
-export function tamiyaProductUrl(itemNo: string): string {
-  return `https://www.tamiya.com/japan/products/${encodeURIComponent(itemNo)}/index.html`;
-}
-
-/** v2 までの仮データにあったモーター名（移行時の判定用） */
-export const LEGACY_BUILTIN_MOTOR_NAMES = [
-  'ノーマルモーター',
-  'トルクチューン2',
-  'アトミックチューン2',
-  'レブチューン2',
-  'ハイパーダッシュ3',
-  'マッハダッシュPRO',
-];
-
-const DEFAULT_BATTERY_NAMES = ['アルカリ電池（2本）', 'ニッケル水素電池（2本）'];
 
 /** 初期値は仮の値。必ず公式の最新競技規則で確認すること */
 export function defaultRegulationSet(motorNames: string[], name = '公式大会用（仮）'): RegulationSet {
@@ -104,7 +163,7 @@ export function defaultRegulationSet(motorNames: string[], name = '公式大会�
       rollerCount: { min: null, max: 6 },
     },
     allowedMotors: [...new Set(motorNames)],
-    allowedBatteries: [...DEFAULT_BATTERY_NAMES],
+    allowedBatteries: ['アルカリ電池（2本）', 'ニッケル水素電池（2本）'],
   };
 }
 
@@ -119,33 +178,22 @@ export function emptyBuild(name: string): MachineBuild {
   };
 }
 
-/** サンプル構成で使うパーツ（キット付属品は名前、カタログ品は品番で指定） */
-export const SAMPLE_ITEMS = {
-  hyperDash3: '15477',
-  torqueTune2: '15484',
-  superSpeedGear: '15132',
-  roller19: '15404',
-  massDamper: '15392',
-  brakeSponge: '15441',
-} as const;
-
 /** サンプル構成2つ（比較のお試し用） */
 export function sampleBuilds(parts: Part[]): [MachineBuild, MachineBuild] {
-  const byName = (name: string) => parts.find((x) => x.name === name)?.id ?? null;
-  const byItem = (item: string) => parts.find((x) => x.itemNo === item)?.id ?? null;
-  const list = (...ids: (string | null)[]) => ids.filter((x): x is string => x !== null);
+  const id = (name: string) => parts.find((x) => x.name === name)?.id ?? null;
+  const list = (...names: string[]) => names.map(id).filter((x): x is string => x !== null);
   const base = emptyBuild('サンプル：ノーマル');
   base.slots = {
-    chassis: byName('キット標準シャーシ（目安）'),
-    motor: byItem(SAMPLE_ITEMS.torqueTune2),
-    gear: byName('キット標準ギヤ 4:1（目安）'),
-    tire: byName('キット標準タイヤ 26mm（目安・4本）'),
-    battery: byName('アルカリ電池（2本）'),
-    frontStay: byName('キット標準フロントステー（取付幅85mm・目安）'),
-    rearStay: byName('キット標準リヤステー（取付幅85mm・目安）'),
-    frontRollers: list(byName('キット標準ローラー 13mm（目安）')),
-    rearRollers: list(byName('キット標準ローラー 13mm（目安）')),
-    others: list(byName('キット標準ボディ（目安）')),
+    chassis: id('ARシャーシ'),
+    motor: id('トルクチューン2モーター'),
+    gear: id('標準ギヤ（4.2:1）'),
+    tire: id('ローハイトタイヤ（ハード）'),
+    battery: id('アルカリ電池（2本）'),
+    frontStay: id('標準フロントステー'),
+    rearStay: id('標準リヤステー'),
+    frontRollers: list('13mmプラローラー'),
+    rearRollers: list('13mmプラローラー'),
+    others: list('標準ボディ'),
   };
   base.extraWeightG = 5;
   const tuned: MachineBuild = {
@@ -154,11 +202,14 @@ export function sampleBuilds(parts: Part[]): [MachineBuild, MachineBuild] {
     name: 'サンプル：ストレート仕様',
     slots: {
       ...structuredClone(base.slots),
-      motor: byItem(SAMPLE_ITEMS.hyperDash3),
-      gear: byItem(SAMPLE_ITEMS.superSpeedGear),
-      frontRollers: list(byItem(SAMPLE_ITEMS.roller19)),
-      rearRollers: list(byItem(SAMPLE_ITEMS.roller19), byItem(SAMPLE_ITEMS.roller19)),
-      others: list(byName('キット標準ボディ（目安）'), byItem(SAMPLE_ITEMS.massDamper), byItem(SAMPLE_ITEMS.brakeSponge)),
+      motor: id('ハイパーダッシュ3モーター'),
+      gear: id('超速ギヤ（3.5:1）'),
+      tire: id('ローハイトタイヤ（スーパーハード）'),
+      frontStay: id('FRPワイドステー'),
+      rearStay: id('FRPワイドステー'),
+      frontRollers: list('19mmアルミベアリングローラー'),
+      rearRollers: list('19mmアルミベアリングローラー', '19mmアルミベアリングローラー'),
+      others: list('クリヤーボディ（ポリカ）', '丸穴ボールベアリング（4個）', 'マスダンパー（ライト・5g）', 'ブレーキスポンジ（1mm）'),
     },
   };
   return [base, tuned];

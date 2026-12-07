@@ -108,3 +108,49 @@ describe('旧形式（v1）からの変換', () => {
     expect(validateAppData(JSON.parse(JSON.stringify(d))).ok).toBe(true);
   });
 });
+
+describe('v3（カタログ）→ v4 の移行', () => {
+  const fresh = createDefaultData();
+  const legacy = (id: string, name: string, category: string, spec: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    id, name, category, material: '', ownedQty: 0, unitPrice: 506, weightG: 17, spec, memo: '', itemNo: '15477', builtin: true,
+    updatedAt: '2026-01-01T00:00:00.000Z', ...extra,
+  });
+  const v3 = {
+    ...JSON.parse(JSON.stringify(fresh)),
+    schemaVersion: 3,
+    parts: [
+      legacy('hd3', 'ハイパーダッシュ3モーター J-CUP 2020', 'モーター', { kind: 'motor', rpm: 25600, stallTorqueMNm: 6.6 }, { ownedQty: 1 }),
+      legacy('unused', 'HG 19mmオールアルミベアリングローラー', 'ローラー', { kind: 'roller', diameterMm: 19 }),
+      legacy('bearing', '丸穴ボールベアリング4個セット', 'ベアリング', { kind: 'none' }, { ownedQty: 2 }),
+      legacy('neg', '旧シャーシ', 'シャーシ', { kind: 'chassis', lengthMm: 150, heightMm: 45, groundClearanceMm: 2 }, { ownedQty: 1 }),
+    ],
+    builds: [{ ...fresh.builds[0], slots: { ...fresh.builds[0].slots, motor: 'hd3', chassis: 'neg', others: [] } }],
+    editingBuildId: fresh.builds[0].id,
+    baseBuildId: null,
+    regulationSets: [{ ...fresh.regulationSets[0], allowedMotors: ['ハイパーダッシュ3モーター J-CUP 2020'] }],
+  };
+  const r = validateAppData(v3);
+  const d = (r as { data: AppData }).data;
+  it('変換に成功し、元のバージョンを返す', () => {
+    expect(r.ok && r.migratedFrom).toBe(3);
+    expect(d.schemaVersion).toBe(4);
+  });
+  it('所持・使用中のパーツは残り、スペックは新しい形式になる', () => {
+    expect(d.parts.find((p) => p.id === 'hd3')!.spec).toEqual({ kind: 'motor', rpm: 25600, stallTorqueMNm: 6.6 });
+    expect(d.parts.find((p) => p.id === 'bearing')!.spec).toEqual({ kind: 'bearing', efficiencyGainPct: null });
+    expect(d.parts.find((p) => p.id === 'neg')!.spec).toMatchObject({ kind: 'chassis', lengthMm: 150, efficiencyPct: null });
+  });
+  it('未所持・未使用の旧同梱パーツは消え、汎用パーツが入る', () => {
+    expect(d.parts.some((p) => p.id === 'unused')).toBe(false);
+    expect(d.parts.some((p) => p.name === 'MAシャーシ')).toBe(true);
+    expect(d.builds[0].slots.motor).toBe('hd3');
+  });
+  it('使用可能モーターに新しいモーター名を追加', () => {
+    expect(d.regulationSets[0].allowedMotors).toContain('トルクチューン2モーター');
+  });
+  it('最新形式としては種類違いのスペックを拒否する', () => {
+    const bad = JSON.parse(JSON.stringify(d));
+    bad.parts[0].spec = { kind: 'none' };
+    expect(validateAppData(bad).ok).toBe(false);
+  });
+});

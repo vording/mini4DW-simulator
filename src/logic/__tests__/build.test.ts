@@ -2,28 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { computeBuildStats, toMachineSpec } from '../build';
 import { equippedIds, removePartFromSlots, slotsForCategory } from '../parts';
 import { checkMachine, summarize } from '../regulation';
-import { createDefaultData, emptyBuild, SAMPLE_ITEMS } from '../../storage/defaults';
+import { createDefaultData, emptyBuild } from '../../storage/defaults';
 import { theoreticalTopSpeedKmh } from '../accel';
 
 const data = createDefaultData();
 const base = data.builds.find((b) => b.id === data.baseBuildId)!;
 const tuned = data.builds.find((b) => b.id === data.editingBuildId)!;
 const byName = (n: string) => data.parts.find((p) => p.name === n)!;
-const byItem = (n: string) => data.parts.find((p) => p.itemNo === n)!;
-const roller19 = byItem(SAMPLE_ITEMS.roller19);
-const hd3 = byItem(SAMPLE_ITEMS.hyperDash3);
+const roller19 = byName('19mmアルミベアリングローラー');
+const hd3 = byName('ハイパーダッシュ3モーター');
 
 describe('computeBuildStats', () => {
   it('重量はローラーを左右2個ずつ数えて合計する', () => {
     const s = computeBuildStats(base, data.parts);
-    // シャーシ40 + TT2 17 + ギア3 + タイヤ14 + アルカリ46 + ステー4+4 + 13mm×4(1.5) + ボディ12 + 追加5
-    expect(s.weightG).toBeCloseTo(40 + 17 + 3 + 14 + 46 + 8 + 6 + 12 + 5, 5);
+    // AR35 + TT2 17 + ギア3 + タイヤ14 + アルカリ46 + ステー3+3 + 13mmプラ×4(1.0) + ボディ14 + 追加5
+    expect(s.weightG).toBeCloseTo(35 + 17 + 3 + 14 + 46 + 6 + 4 + 14 + 5, 5);
     expect(s.warnings).toEqual([]);
     expect(s.rollerCount).toBe(4);
   });
   it('全幅はステー取付幅＋最大ローラー径', () => {
     expect(computeBuildStats(base, data.parts).dims.widthMm).toEqual({ value: 85 + 13, source: 'auto' });
-    expect(computeBuildStats(tuned, data.parts).dims.widthMm.value).toBe(85 + 19);
+    expect(computeBuildStats(tuned, data.parts).dims.widthMm.value).toBe(86 + 19);
   });
   it('実測値で上書きできる', () => {
     const b = { ...base, overrides: { ...base.overrides, widthMm: 104.5, lengthMm: 160 } };
@@ -37,9 +36,7 @@ describe('computeBuildStats', () => {
     const rpm = hd3.spec.kind === 'motor' ? hd3.spec.rpm! : 0;
     expect(s.topSpeedKmh).toBeCloseTo(theoreticalTopSpeedKmh(rpm, 3.5, 26, 2.8)!, 6);
     expect(s.accel?.timeToDistance).toBeGreaterThan(0);
-    // カタログ品（ギヤ・ローラー・マスダンパー・ブレーキ）は重量未入力
-    expect(s.warnings).toHaveLength(1);
-    expect(s.warnings[0]).toContain('重量が未入力のパーツが4種類あります');
+    expect(s.warnings).toEqual([]);
   });
   it('仮データは未所持なので、全パーツが不足として数えられる', () => {
     const s = computeBuildStats(tuned, data.parts);
@@ -48,7 +45,7 @@ describe('computeBuildStats', () => {
     expect(roller.shortage).toBe(6);
   });
   it('所持数があれば不足分だけ数える・費用を計算する', () => {
-    // 未所持パーツは単価付き（カタログ価格）。ローラー以外を全部所持にして費用を確かめる
+    // ローラー以外を全部所持にして費用を確かめる
     const parts = data.parts.map((p) =>
       p.id === roller19.id ? { ...p, ownedQty: 4, unitPrice: 300 } : { ...p, ownedQty: 10 },
     );
@@ -79,7 +76,7 @@ describe('レギュレーション連携', () => {
     expect(summarize(checkMachine(toMachineSpec(computeBuildStats(base, data.parts)), set)).allOk).toBe(true);
   });
   it('ワイドステー＋19mmで全幅NG', () => {
-    const wide = { ...byName('キット標準フロントステー（取付幅85mm・目安）'), id: 'wide', spec: { kind: 'stay' as const, mountWidthMm: 88 } };
+    const wide = { ...byName('FRPワイドステー'), id: 'wide', spec: { kind: 'stay' as const, mountWidthMm: 88 } };
     const b = { ...tuned, slots: { ...tuned.slots, frontStay: wide.id } };
     const results = checkMachine(toMachineSpec(computeBuildStats(b, [...data.parts, wide])), data.regulationSets[0]);
     const w = results.find((r) => r.key === 'widthMm')!;
@@ -121,5 +118,57 @@ describe('equipPart / unequip', () => {
     expect(s.rearRollers).toHaveLength(1);
     expect(unequip(tuned.slots, 'motor').motor).toBeNull();
     expect(equippedCount(tuned.slots, roller19.id)).toBe(6);
+  });
+});
+
+describe('パーツの効果', () => {
+  const stats = (slots: Partial<typeof base.slots>, parts = data.parts) => computeBuildStats({ ...base, slots: { ...base.slots, ...slots } }, parts);
+  const add = (...names: string[]) => ({ others: [...base.slots.others, ...names.map((n) => byName(n).id)] });
+  const ref = stats({});
+
+  it('ベアリングで駆動効率が上がり、20m到達が速くなる', () => {
+    const s = stats(add('丸穴ボールベアリング（4個）'));
+    expect(s.factors.efficiency).toBeCloseTo(ref.factors.efficiency + 0.04, 6);
+    expect(s.accel!.timeToDistance!).toBeLessThan(ref.accel!.timeToDistance!);
+  });
+  it('シャーシで駆動効率と安定性が変わる', () => {
+    const ma = stats({ chassis: byName('MAシャーシ').id });
+    expect(ma.factors.efficiency).toBeGreaterThan(ref.factors.efficiency);
+    expect(ma.stability).toBeGreaterThan(ref.stability);
+  });
+  it('ブレーキは安定性を上げ、コーナーを下げる', () => {
+    const s = stats(add('ブレーキスポンジ（3mm）'));
+    expect(s.stability).toBe(ref.stability + 10);
+    expect(s.corner!).toBeLessThan(ref.corner!);
+  });
+  it('マスダンパーは安定性を上げるが重くなる', () => {
+    const s = stats(add('マスダンパー（ヘビー・10g）'));
+    expect(s.stability).toBe(ref.stability + 10);
+    expect(s.weightG).toBeCloseTo(ref.weightG + 10, 6);
+  });
+  it('ベアリングローラーはプラローラーよりコーナーが良い', () => {
+    const r = byName('13mmベアリングローラー').id;
+    expect(stats({ frontRollers: [r], rearRollers: [r] }).corner!).toBeGreaterThan(ref.corner!);
+  });
+  it('ローラーがなければコーナーは null', () => {
+    expect(stats({ frontRollers: [], rearRollers: [] }).corner).toBeNull();
+  });
+  it('ローフリクションタイヤは転がり抵抗が小さく、グリップも小さい', () => {
+    const s = stats({ tire: byName('ローハイトタイヤ（ローフリクション）').id });
+    expect(s.factors.rollingResistance).toBeLessThan(ref.factors.rollingResistance);
+    expect(s.factors.grip!).toBeLessThan(ref.factors.grip!);
+  });
+  it('ウイング付きボディは空気抵抗が増える', () => {
+    const s = stats({ others: [byName('ウイング付きボディ').id] });
+    expect(s.factors.dragArea).toBeGreaterThan(ref.factors.dragArea);
+    expect(s.stability).toBeGreaterThan(ref.stability);
+  });
+  it('グリップの低いタイヤ＋高トルクで発進時に空転する', () => {
+    const s = stats({ motor: byName('パワーダッシュモーター').id, gear: byName('パワーギヤ（5:1）').id, tire: byName('大径ローフリクションタイヤ').id });
+    expect(s.accel!.slipAtStart).toBe(true);
+  });
+  it('安定性・コーナーは 0〜100 に収まる', () => {
+    const many = Array(20).fill(byName('ボールリンクマスダンパー').id);
+    expect(stats({ others: many }).stability).toBe(100);
   });
 });

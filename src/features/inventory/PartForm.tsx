@@ -4,8 +4,7 @@ import { NumberField } from '../../components/NumberField';
 import { Stepper } from '../../components/Stepper';
 import { parseNumberInput } from '../../logic/validation';
 import { newId } from '../../logic/id';
-import { tamiyaProductUrl } from '../../storage/defaults';
-import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, specValue } from '../../logic/parts';
+import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, specFieldOptions, specValue } from '../../logic/parts';
 import { PART_CATEGORIES, PART_MATERIALS, type Part, type PartCategory, type PartMaterial, type PartSpec } from '../../types';
 
 interface Props {
@@ -32,7 +31,6 @@ export function PartForm({ part, defaultCategory, onSave, onDelete, onClose }: P
     Object.fromEntries(SPEC_FIELDS[part?.spec.kind ?? 'none'].map((f) => [f.key, str(part ? specValue(part.spec, f.key) : null)])),
   );
   const [memo, setMemo] = useState(part?.memo ?? '');
-  const [itemNo, setItemNo] = useState(part?.itemNo ?? '');
   const [submitted, setSubmitted] = useState(false);
 
   const kind = SPEC_KIND_BY_CATEGORY[category];
@@ -40,11 +38,10 @@ export function PartForm({ part, defaultCategory, onSave, onDelete, onClose }: P
   const qty = parseNumberInput(ownedQty, QTY_OPT);
   const price = parseNumberInput(unitPrice, PRICE_OPT);
   const w = parseNumberInput(weight, WEIGHT_OPT);
-  const specParsed = fields.map((f) => ({ f, r: parseNumberInput(specText[f.key] ?? '', { integer: f.integer, exclusiveMin: f.exclusiveMin }) }));
+  const specParsed = fields.map((f) => ({ f, r: parseNumberInput(specText[f.key] ?? '', specFieldOptions(f)) }));
   const nameError = name.trim() === '' ? 'パーツ名を入力してください' : undefined;
-  const itemNoError = /^[0-9A-Za-z-]*$/.test(itemNo.trim()) ? undefined : '品番は半角英数字とハイフンで入力してください';
   const qtyError = qty.error ?? (qty.value === null ? '所持数を入力してください（持ってなければ0）' : undefined);
-  const hasError = !!(nameError || itemNoError || qtyError || price.error || w.error || specParsed.some((s) => s.r.error));
+  const hasError = !!(nameError || qtyError || price.error || w.error || specParsed.some((s) => s.r.error));
 
   const submit = () => {
     setSubmitted(true);
@@ -61,7 +58,7 @@ export function PartForm({ part, defaultCategory, onSave, onDelete, onClose }: P
       weightG: w.value,
       spec: spec as unknown as PartSpec,
       memo: memo.trim(),
-      itemNo: itemNo.trim() === '' ? null : itemNo.trim(),
+      itemNo: part?.itemNo ?? null,
       builtin: part?.builtin ?? false,
       updatedAt: new Date().toISOString(),
     });
@@ -147,7 +144,7 @@ export function PartForm({ part, defaultCategory, onSave, onDelete, onClose }: P
 
         {fields.length > 0 && (
           <fieldset className="spec-fieldset span-2">
-            <legend>スペック（シミュレーションに使います）</legend>
+            <legend>スペック・効果（シミュレーションに反映されます）</legend>
             <div className="spec-grid">
               {specParsed.map(({ f }) => (
                 <div key={f.key}>
@@ -155,7 +152,7 @@ export function PartForm({ part, defaultCategory, onSave, onDelete, onClose }: P
                     label={f.label}
                     unit={f.unit}
                     value={specText[f.key] ?? ''}
-                    options={{ integer: f.integer, exclusiveMin: f.exclusiveMin }}
+                    options={specFieldOptions(f)}
                     onChange={(v) => setSpecText({ ...specText, [f.key]: v })}
                   />
                   {f.hint && <p className="hint">{f.hint}</p>}
@@ -164,25 +161,6 @@ export function PartForm({ part, defaultCategory, onSave, onDelete, onClose }: P
             </div>
           </fieldset>
         )}
-
-        <div className="field span-2">
-          <label htmlFor="part-item">タミヤ品番（任意）</label>
-          <input
-            id="part-item"
-            type="text"
-            inputMode="numeric"
-            value={itemNo}
-            onChange={(e) => setItemNo(e.target.value)}
-            placeholder="例: 15477"
-            aria-invalid={submitted && !!itemNoError}
-          />
-          {submitted && itemNoError && <p className="field-error">{itemNoError}</p>}
-          {!itemNoError && itemNo.trim() !== '' && (
-            <a className="ext-link" href={tamiyaProductUrl(itemNo.trim())} target="_blank" rel="noreferrer">
-              タミヤ公式の製品ページを開く
-            </a>
-          )}
-        </div>
 
         <div className="field span-2">
           <label htmlFor="part-memo">メモ</label>
