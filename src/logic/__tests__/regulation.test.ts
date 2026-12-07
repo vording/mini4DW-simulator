@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkMachine, checkNumeric, formatLimit, summarize, validateRegulationSet } from '../regulation';
-import { defaultRegulationSet } from '../../storage/defaults';
+import { createDefaultData, defaultRegulationSet } from '../../storage/defaults';
+import { findTemplate, REGULATION_TEMPLATES } from '../regulationPresets';
 import type { MachineSpec } from '../../types';
 
 const set = defaultRegulationSet(['トルクチューン2']);
@@ -65,5 +66,25 @@ describe('validateRegulationSet', () => {
   it('下限 > 上限、空の名前を検出', () => {
     const bad = { ...set, name: ' ', limits: { ...set.limits, widthMm: { min: 110, max: 105 } } };
     expect(validateRegulationSet(bad)).toEqual(['セット名を入力してください', '全幅：下限が上限より大きくなっています']);
+  });
+});
+
+describe('レギュレーションのテンプレート', () => {
+  const parts = createDefaultData().parts;
+  const motorOf = (n: string) => parts.find((p) => p.name === n)!.name;
+  it('どのテンプレートも検証を通り、名前が重ならない', () => {
+    const names = REGULATION_TEMPLATES.map((t) => t.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const t of REGULATION_TEMPLATES) expect(validateRegulationSet(t.create(parts))).toEqual([]);
+  });
+  it('モーター限定クラス', () => {
+    const tune = findTemplate('チューン系モーター限定')!.create(parts).allowedMotors;
+    expect(tune).toContain(motorOf('トルクチューン2 PROモーター'));
+    expect(tune).not.toContain(motorOf('ハイパーダッシュ3モーター'));
+    expect(findTemplate('ノーマルモーター限定')!.create(parts).allowedMotors).toEqual(['ノーマルモーター', 'ノーマルモーター（両軸）']);
+  });
+  it('制限なしは寸法の規定がない', () => {
+    const set = findTemplate('制限なし')!.create(parts);
+    expect(Object.values(set.limits).every((l) => l.min === null && l.max === null)).toBe(true);
   });
 });

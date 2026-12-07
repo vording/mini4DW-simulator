@@ -4,6 +4,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { NumberField } from '../../components/NumberField';
 import { useAppData } from '../../storage/AppDataContext';
 import { defaultRegulationSet } from '../../storage/defaults';
+import { findTemplate, REGULATION_TEMPLATES } from '../../logic/regulationPresets';
 import { SPEC_META, validateRegulationSet } from '../../logic/regulation';
 import { parseNumberInput } from '../../logic/validation';
 import { newId } from '../../logic/id';
@@ -76,6 +77,18 @@ export function RegulationSettingsScreen({ onBack }: { onBack: () => void }) {
     switchTo(set);
   };
 
+  const addFromTemplate = (templateName: string) => {
+    const t = findTemplate(templateName);
+    if (!t || !confirmDiscard()) return;
+    const set = t.create(data.parts);
+    // 同じ名前があれば番号を付ける
+    let name = set.name;
+    for (let i = 2; data.regulationSets.some((s) => s.name === name); i++) name = `${set.name}（${i}）`;
+    const named = { ...set, name };
+    update((d) => ({ ...d, regulationSets: [...d.regulationSets, named] }));
+    switchTo(named);
+  };
+
   const deleteSet = () => {
     if (data.regulationSets.length <= 1) return;
     if (!window.confirm(`「${current.name}」を削除しますか？`)) return;
@@ -136,6 +149,19 @@ export function RegulationSettingsScreen({ onBack }: { onBack: () => void }) {
           <button type="button" className="btn btn--outline btn--sm" onClick={() => addSet(current)}>
             <Icon name="content_copy" /> 複製
           </button>
+          <select
+            className="select-sm"
+            aria-label="テンプレートから追加"
+            value=""
+            onChange={(e) => e.target.value && addFromTemplate(e.target.value)}
+          >
+            <option value="">テンプレートから追加…</option>
+            {REGULATION_TEMPLATES.map((t) => (
+              <option key={t.name} value={t.name}>
+                {t.name}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             className="btn btn--ghost btn--sm btn--danger"

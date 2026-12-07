@@ -70,7 +70,9 @@ function checkRegulationSet(v: unknown, i: number): RegulationSet {
   const motors = arr(v.allowedMotors, `${w}.allowedMotors`);
   const batteries = arr(v.allowedBatteries, `${w}.allowedBatteries`);
   assert(motors.every(isStr) && batteries.every(isStr), `${w} のモーター/電池リストが不正です`);
-  return { id: v.id, name: v.name, limits, allowedMotors: motors as string[], allowedBatteries: batteries as string[] };
+  // 以前の初期セットの名前は、今のテンプレートの名前にそろえる
+  const name = v.name === '公式大会用（仮）' ? '公認競技会規則' : v.name;
+  return { id: v.id, name, limits, allowedMotors: motors as string[], allowedBatteries: batteries as string[] };
 }
 
 /**

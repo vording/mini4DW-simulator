@@ -13,6 +13,7 @@ import { DEFAULT_ACCEL } from '../../logic/accel';
 import { checkMachine, formatLimit, SPEC_META, summarize } from '../../logic/regulation';
 import { chassisLayout } from '../../logic/cog';
 import { swapChassis } from '../../logic/compat';
+import { findTemplate, REGULATION_TEMPLATES } from '../../logic/regulationPresets';
 import { chassisFamily, FAMILY_LABEL } from '../../logic/chassisShape';
 import { buildScores, SCORE_AXES, weightBreakdown } from '../../logic/score';
 import { parseNumberInput } from '../../logic/validation';
@@ -184,14 +185,6 @@ function Hub({ children, stats }: { children: React.ReactNode; stats: BuildStats
   return (
     <div className="hub">
       <svg className="hub-rings" viewBox="0 0 400 400" aria-hidden>
-        <defs>
-          <radialGradient id="hubGlow">
-            <stop offset="0%" stopColor="rgba(34,211,238,0.25)" />
-            <stop offset="70%" stopColor="rgba(34,211,238,0.03)" />
-            <stop offset="100%" stopColor="rgba(34,211,238,0)" />
-          </radialGradient>
-        </defs>
-        <circle cx="200" cy="200" r="195" fill="url(#hubGlow)" />
         <g className="ring ring--1">
           <circle cx="200" cy="200" r="188" strokeDasharray="4 10" />
         </g>
@@ -231,6 +224,16 @@ export function BuildScreen() {
   const stats = evaluation.stats;
   const baseStats = baseEvaluation?.stats ?? null;
   const checks = checkMachine(toMachineSpec(stats), regSet);
+  const templatesToAdd = REGULATION_TEMPLATES.filter((t) => !data.regulationSets.some((s) => s.name === t.name));
+  /** 登録済みのセットを選ぶ。テンプレートを選んだらセットを作って選ぶ */
+  const selectRegulation = (value: string) => {
+    const t = value.startsWith('template:') ? findTemplate(value.slice('template:'.length)) : undefined;
+    if (t) {
+      const set = t.create(data.parts);
+      update((d) => ({ ...d, regulationSets: [...d.regulationSets, set], activeRegulationSetId: set.id }));
+    } else update((d) => ({ ...d, activeRegulationSetId: value }));
+  };
+  const regTemplate = findTemplate(regSet.name);
   const checkSum = summarize(checks);
   const scores = buildScores(stats);
   const baseScores = baseStats ? buildScores(baseStats) : null;
@@ -496,16 +499,28 @@ export function BuildScreen() {
                 className="select-sm"
                 aria-label="使用するレギュレーション"
                 value={regSet.id}
-                onChange={(e) => update((d) => ({ ...d, activeRegulationSetId: e.target.value }))}
+                onChange={(e) => selectRegulation(e.target.value)}
               >
-                {data.regulationSets.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                <optgroup label="登録済み">
+                  {data.regulationSets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {templatesToAdd.length > 0 && (
+                  <optgroup label="テンプレートから追加">
+                    {templatesToAdd.map((t) => (
+                      <option key={t.name} value={`template:${t.name}`}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             }
           >
+            {regTemplate && <p className="reg-desc">{regTemplate.description}</p>}
             <div className={`summary summary--${checkSum.ng > 0 ? 'ng' : checkSum.allOk ? 'ok' : 'pending'}`}>
               {checkSum.ng > 0 ? `NG ${checkSum.ng}件` : checkSum.allOk ? 'すべてOK' : `${checkSum.pending}項目が不明`}
               <span className="summary-sub">

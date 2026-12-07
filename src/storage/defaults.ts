@@ -286,8 +286,8 @@ const PRICES: Record<string, number> = {
   フロントアンダーガード: 440,
 };
 
-/** 初期値は仮の値。必ず公式の最新競技規則で確認すること */
-export function defaultRegulationSet(motorNames: string[], name = '公式大会用（仮）'): RegulationSet {
+/** タミヤの公認競技会規則を参考にした初期値。規則は改定されることがあるので大会前に公式で確認すること */
+export function defaultRegulationSet(motorNames: string[], name = '公認競技会規則'): RegulationSet {
   return {
     id: newId(),
     name,

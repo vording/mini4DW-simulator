@@ -276,7 +276,7 @@ export function RpmScreen() {
                 中止
               </button>
             ) : (
-              <button type="button" className="btn btn--primary btn--lg btn--glow" onClick={() => void start()}>
+              <button type="button" className="btn btn--primary btn--lg" onClick={() => void start()}>
                 <Icon name="mic" filled /> {phase === 'done' ? 'もう一度計測' : `${durationSec}秒間 録音して計測`}
               </button>
             )}

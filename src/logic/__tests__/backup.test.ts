@@ -55,6 +55,7 @@ describe('export / import', () => {
   });
   it('旧レギュレーションはタイヤの規定を補い、初期セットのローラー数の上限（6個）を外す', () => {
     const d = JSON.parse(JSON.stringify(sample()));
+    d.regulationSets[0].name = '公式大会用（仮）';
     d.regulationSets[0].limits.rollerCount = { min: null, max: 6 };
     delete d.regulationSets[0].limits.tireDiameterMm;
     delete d.regulationSets[0].limits.tireWidthMm;
@@ -63,6 +64,7 @@ describe('export / import', () => {
     if (!r.ok) return;
     expect(r.data.regulationSets[0].limits.tireDiameterMm).toEqual({ min: 22, max: 35 });
     expect(r.data.regulationSets[0].limits.rollerCount).toEqual({ min: null, max: null });
+    expect(r.data.regulationSets[0].name).toBe('公認競技会規則');
   });
   it('旧データのモーター・ギヤには片軸を補う', () => {
     const d = JSON.parse(JSON.stringify(sample()));
