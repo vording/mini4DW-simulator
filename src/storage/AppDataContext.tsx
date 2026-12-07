@@ -21,16 +21,19 @@ function load(): LoadResult {
   if (raw === null) return { data: createDefaultData() };
   try {
     const r = validateAppData(JSON.parse(raw));
-    if (r.ok && r.migrated) {
+    if (r.ok && r.migratedFrom) {
       // 変換前のデータも念のため退避しておく
       try {
-        localStorage.setItem(BROKEN_KEY.replace('broken', 'v1'), raw);
+        localStorage.setItem(BROKEN_KEY.replace('broken', `v${r.migratedFrom}`), raw);
       } catch {
         /* noop */
       }
       return {
         data: r.data,
-        warning: '以前のバージョンのデータを新しい形式に変換しました（パーツの「買う」は所持数0になりました）。',
+        warning:
+          r.migratedFrom === 1
+            ? '以前のバージョンのデータを新しい形式に変換しました（パーツの「買う」は所持数0になりました）。'
+            : 'パーツ一覧をタミヤ公式の製品カタログに更新しました。持っているパーツと構成で使っているパーツはそのまま残っています。',
       };
     }
     if (r.ok) return { data: r.data };

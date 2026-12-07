@@ -23,7 +23,7 @@ export function filterParts(parts: Part[], filter: PartFilter): Part[] {
     if (filter.category !== 'all' && p.category !== filter.category) return false;
     if (filter.owned === 'owned' && p.ownedQty <= 0) return false;
     if (filter.owned === 'notOwned' && p.ownedQty > 0) return false;
-    if (q && !normalizeForSearch(p.name).includes(q) && !normalizeForSearch(p.memo).includes(q)) return false;
+    if (q && ![p.name, p.memo, p.itemNo ?? ''].some((t) => normalizeForSearch(t).includes(q))) return false;
     return true;
   });
 }

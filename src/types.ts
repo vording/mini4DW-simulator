@@ -46,7 +46,9 @@ export interface Part {
   weightG: number | null;
   spec: PartSpec;
   memo: string;
-  /** 仮データ由来なら true（編集・削除は可能） */
+  /** タミヤの品番（ITEM xxxxx）。自作・目安データは null */
+  itemNo: string | null;
+  /** アプリ同梱のデータ（タミヤ製品カタログ・キット付属品の目安）なら true。編集・削除は可能 */
   builtin: boolean;
   updatedAt: string;
 }
@@ -153,7 +155,7 @@ export interface RpmSettings {
 }
 
 // ---------- 永続化 ----------
-export const SCHEMA_VERSION = 2 as const;
+export const SCHEMA_VERSION = 3 as const;
 
 export interface AppData {
   schemaVersion: typeof SCHEMA_VERSION;

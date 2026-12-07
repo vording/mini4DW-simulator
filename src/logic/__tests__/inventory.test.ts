@@ -14,6 +14,7 @@ function part(p: Partial<Part>): Part {
     weightG: null,
     spec: { kind: 'none' },
     memo: '',
+    itemNo: null,
     builtin: false,
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...p,

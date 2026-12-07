@@ -34,7 +34,7 @@ function BackupSection() {
     const summary = `パーツ ${d.parts.length}件・構成 ${d.builds.length}件・レギュレーション ${d.regulationSets.length}件`;
     if (!window.confirm(`現在のデータをすべて上書きします。よろしいですか？\n（${summary}）`)) return;
     replace(d);
-    setMessage({ kind: 'ok', text: `読み込みました（${summary}）。${r.migrated ? '以前の形式のファイルを変換しました。' : ''}` });
+    setMessage({ kind: 'ok', text: `読み込みました（${summary}）。${r.migratedFrom ? '以前の形式のファイルを変換しました。' : ''}` });
   };
 
   return (

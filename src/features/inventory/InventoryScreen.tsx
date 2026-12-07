@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Panel } from '../../components/Panel';
 import { Stepper } from '../../components/Stepper';
+import { usePaged } from '../../components/usePaged';
 import { useAppData } from '../../storage/AppDataContext';
 import { adjustOwned, filterParts, formatYen, type PartFilter } from '../../logic/inventory';
 import { equippedCount, removePartFromSlots, specSummary } from '../../logic/parts';
@@ -20,6 +21,7 @@ export function InventoryScreen() {
   const visible = filterParts(data.parts, filter).sort(
     (a, b) => categoryOrder(a.category) - categoryOrder(b.category) || a.name.localeCompare(b.name, 'ja'),
   );
+  const paged = usePaged(visible, JSON.stringify(filter));
   const ownedCount = data.parts.filter((p) => p.ownedQty > 0).length;
   const usedIn = (p: Part) => data.builds.filter((b) => equippedCount(b.slots, p.id) > 0).map((b) => b.name);
 
@@ -119,7 +121,7 @@ export function InventoryScreen() {
         </div>
       ) : (
         <ul className="part-grid">
-          {visible.map((p) => {
+          {paged.shown.map((p) => {
             const used = usedIn(p);
             return (
               <li key={p.id} className={`panel part-card${p.ownedQty > 0 ? ' is-owned' : ''}`}>
@@ -128,7 +130,8 @@ export function InventoryScreen() {
                     <span className={`own own--${p.ownedQty > 0 ? 'yes' : 'no'}`}>{p.ownedQty > 0 ? '持ってる' : '持ってない'}</span>
                     <span className="tag-plain">{p.category}</span>
                     {p.material && <span className="tag-plain">{p.material}</span>}
-                    {p.builtin && <span className="tag-plain tag-plain--dim">仮データ</span>}
+                    {p.itemNo && <span className="tag-plain tag-plain--dim">ITEM {p.itemNo}</span>}
+                    {p.builtin && !p.itemNo && <span className="tag-plain tag-plain--dim">目安データ</span>}
                   </div>
                   <div className="part-name">{p.name}</div>
                   <div className="part-spec">{specSummary(p) || <span className="muted">スペック未入力</span>}</div>
@@ -143,6 +146,11 @@ export function InventoryScreen() {
             );
           })}
         </ul>
+      )}
+      {paged.rest > 0 && (
+        <button type="button" className="btn btn--outline show-more" onClick={paged.more}>
+          さらに表示（残り{paged.rest}件）
+        </button>
       )}
 
       <button type="button" className="fab" onClick={() => setEditing({ mode: 'new' })} aria-label="パーツを追加">

@@ -86,7 +86,7 @@ describe('旧形式（v1）からの変換', () => {
   const r = validateAppData(v1);
   it('変換に成功する', () => {
     expect(r.ok).toBe(true);
-    expect(r.ok && r.migrated).toBe(true);
+    expect(r.ok && r.migratedFrom).toBe(1);
   });
   const d = (r as { data: AppData }).data;
   it('所持は所持数、買うは 0', () => {
@@ -104,7 +104,7 @@ describe('旧形式（v1）からの変換', () => {
     expect(d.regulationSets.map((s) => s.name)).toEqual(['ショップ']);
     expect(d.activeRegulationSetId).toBe('r1');
   });
-  it('変換後のデータは v2 として再検証できる', () => {
+  it('変換後のデータは最新形式として再検証できる', () => {
     expect(validateAppData(JSON.parse(JSON.stringify(d))).ok).toBe(true);
   });
 });

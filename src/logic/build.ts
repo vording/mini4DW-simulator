@@ -88,7 +88,14 @@ export function computeBuildStats(build: MachineBuild, parts: Part[]): BuildStat
   else if (diameter === null) warnings.push(`「${tire.name}」の直径が未入力です`);
   if (!battery) warnings.push('電池が未装着です');
   else if (voltage === null) warnings.push(`「${battery.name}」の電圧が未入力です`);
-  if (unweighed.size > 0) warnings.push(`重量が未入力のパーツがあります（${[...unweighed].join('、')}）`);
+  if (unweighed.size > 0) {
+    const names = [...unweighed];
+    warnings.push(
+      names.length <= 3
+        ? `重量が未入力のパーツがあります（${names.join('、')}）`
+        : `重量が未入力のパーツが${names.length}種類あります（${names.slice(0, 3).join('、')} など）`,
+    );
+  }
 
   const topSpeedKmh = theoreticalTopSpeedKmh(rpm, ratio, diameter, voltage);
   const accel =

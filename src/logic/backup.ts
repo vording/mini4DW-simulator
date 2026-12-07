@@ -9,7 +9,8 @@ import type {
   RpmMeasurement,
 } from '../types';
 import { NUMERIC_SPEC_KEYS, PART_CATEGORIES, PART_MATERIALS, SCHEMA_VERSION } from '../types';
-import { createDefaultData, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
+import { catalogParts, createDefaultData, DEFAULT_RPM_SETTINGS, kitParts, LEGACY_BUILTIN_MOTOR_NAMES } from '../storage/defaults';
+import { equippedIds } from './parts';
 import { SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, specForCategory } from './parts';
 import { newId } from './id';
 
@@ -31,7 +32,8 @@ export function exportFileName(now = new Date()): string {
   return `mini4wd-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
 }
 
-export type ImportResult = { ok: true; data: AppData; migrated?: boolean } | { ok: false; error: string };
+/** migratedFrom: 旧形式から変換したときの元のバージョン */
+export type ImportResult = { ok: true; data: AppData; migratedFrom?: 1 | 2 } | { ok: false; error: string };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -97,6 +99,7 @@ function checkPart(v: unknown, i: number): Part {
     weightG: v.weightG as number | null,
     spec: checkSpec(v.spec, category, w),
     memo: isStr(v.memo) ? v.memo : '',
+    itemNo: isStr(v.itemNo) && v.itemNo.trim() !== '' ? v.itemNo.trim() : null,
     builtin: v.builtin === true,
     updatedAt: isStr(v.updatedAt) ? v.updatedAt : new Date().toISOString(),
   };
@@ -167,7 +170,7 @@ function checkMeasurement(v: unknown, i: number): RpmMeasurement {
   };
 }
 
-function validateV2(d: Obj): AppData {
+function validateV3(d: Obj): AppData {
   const parts = arr(d.parts, 'parts').map(checkPart);
   const partIds = new Set(parts.map((p) => p.id));
   const builds = arr(d.builds, 'builds').map((b, i) => checkBuild(b, i, partIds));
@@ -221,6 +224,7 @@ function migrateV1(d: Obj): AppData {
       weightG: null,
       spec: specForCategory(category),
       memo: isStr(raw.memo) ? raw.memo : '',
+      itemNo: null,
       builtin: false,
       updatedAt: isStr(raw.updatedAt) ? raw.updatedAt : new Date().toISOString(),
     });
@@ -242,6 +246,7 @@ function migrateV1(d: Obj): AppData {
         weightG: null,
         spec: { kind: 'motor', rpm: raw.rpm, stallTorqueMNm: null },
         memo: '',
+        itemNo: null,
         builtin: false,
         updatedAt: new Date().toISOString(),
       });
@@ -261,13 +266,42 @@ function migrateV1(d: Obj): AppData {
   return { ...fresh, parts, regulationSets, activeRegulationSetId };
 }
 
+/**
+ * v2 → v3：タミヤ製品カタログを取り込む。
+ * - 旧仮データ（builtin）のうち、所持数 0・どの構成でも未使用・回転数の記録もないものは削除する
+ * - キット付属品の目安データとカタログ品を追加する（同名・同品番が既にあれば追加しない）
+ * - レギュレーションの使用可能モーターに旧仮データのモーター名が入っていれば、カタログのモーター名を追加する
+ */
+export function migrateV2(d: Obj): AppData {
+  const v2 = validateV3(d);
+  const used = new Set<string>();
+  for (const b of v2.builds) for (const id of equippedIds(b.slots)) used.add(id);
+  for (const m of v2.rpmMeasurements) if (m.partId) used.add(m.partId);
+  const kept = v2.parts.filter((p) => !(p.builtin && p.itemNo === null && p.ownedQty === 0 && !used.has(p.id)));
+  const names = new Set(kept.map((p) => p.name));
+  const items = new Set(kept.flatMap((p) => (p.itemNo ? [p.itemNo] : [])));
+  const added = [
+    ...kitParts().filter((p) => !names.has(p.name)),
+    ...catalogParts().filter((p) => !items.has(p.itemNo ?? '')),
+  ];
+  const parts = [...kept, ...added];
+  const catalogMotors = [...new Set(added.filter((p) => p.category === 'モーター' && p.itemNo).map((p) => p.name))];
+  const regulationSets = v2.regulationSets.map((r) =>
+    r.allowedMotors.some((m) => LEGACY_BUILTIN_MOTOR_NAMES.includes(m))
+      ? { ...r, allowedMotors: [...new Set([...r.allowedMotors, ...catalogMotors])] }
+      : r,
+  );
+  return { ...v2, parts, regulationSets };
+}
+
 /** AppData として検証する（localStorage の読み込みにも使う）。旧形式は変換する */
 export function validateAppData(d: unknown): ImportResult {
   try {
     assert(isObj(d), 'データの形式が不正です');
-    if (d.schemaVersion === 1) return { ok: true, data: migrateV1(d), migrated: true };
+    if (d.schemaVersion === 1) return { ok: true, data: migrateV1(d), migratedFrom: 1 };
+    if (d.schemaVersion === 2) return { ok: true, data: migrateV2(d), migratedFrom: 2 };
     assert(d.schemaVersion === SCHEMA_VERSION, `対応していないデータバージョンです（${String(d.schemaVersion)}）`);
-    return { ok: true, data: validateV2(d) };
+    return { ok: true, data: validateV3(d) };
   } catch (e) {
     if (e instanceof ValidationError) return { ok: false, error: e.message };
     throw e;

@@ -2474,3 +2474,22 @@ input[aria-invalid='true'] {
     stroke-dashoffset: 0;
   }
 }
+
+/* ---------- 長い一覧の「さらに表示」 ---------- */
+.show-more {
+  display: block;
+  margin: 16px auto 96px;
+  min-width: 240px;
+}
+.shelf-more {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+.ext-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.85rem;
+  color: rgb(var(--accent-rgb));
+}
