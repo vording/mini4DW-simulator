@@ -428,7 +428,7 @@ export function BuildScreen() {
             <div className="seg diagram-tabs" role="tablist" aria-label="図の見せ方">
               {(
                 [
-                  ['3d', '立体（回転）'],
+                  ['3d', '立体'],
                   ['top', '上から'],
                 ] as const
               ).map(([k, label]) => (
@@ -438,15 +438,7 @@ export function BuildScreen() {
               ))}
             </div>
             {diagramView === '3d' ? (
-              <Machine3D
-                build={build}
-                parts={data.parts}
-                stats={stats}
-                maxWidthMm={regSet.limits.widthMm.max}
-                onSlotClick={selectSlot}
-                activeSlot={activeSlot}
-                cog={evaluation.cog}
-              />
+              <Machine3D build={build} parts={data.parts} maxWidthMm={regSet.limits.widthMm.max} cog={evaluation.cog} />
             ) : (
               <Hub stats={stats}>
                 <MachineDiagram
