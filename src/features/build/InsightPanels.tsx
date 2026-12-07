@@ -109,7 +109,8 @@ export function LapPanel({
             )}
           </div>
           <p className="lap-sub">
-            1周 {sec(lap.lapTime)}（スタート直後の1周目 {sec(lap.firstLapTime)}）
+            1周 {sec(lap.lapTime)}（スタート直後の1周目 {sec(lap.firstLapTime)}）・走行中の{course.laneCount}周{' '}
+            {sec(lap.lapTime * course.laneCount)}
           </p>
           <div className="lap-bar" aria-hidden>
             <span className="lap-bar-straight" style={{ flexGrow: lap.straightTime }} />

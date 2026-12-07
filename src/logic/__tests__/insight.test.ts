@@ -34,6 +34,13 @@ describe('1周タイム', () => {
     expect(jr.lengthM * jr.laneCount).toBeCloseTo(20, 0);
     expect(r.raceTime).toBeGreaterThan(2);
   });
+  it('素組みはジュニアサーキット3周（約20m）を実測例（5.35〜5.70秒）に近いタイムで走る', () => {
+    const stock = { ...base, slots: { ...base.slots, motor: byName('ノーマルモーター').id } };
+    const jr = COURSE_PRESETS.find((c) => c.laneCount === 3)!;
+    const lap = evaluateBuild(stock, data.parts, jr).lap!;
+    expect(lap.lapTime * 3).toBeGreaterThan(5.2);
+    expect(lap.lapTime * 3).toBeLessThan(6.0);
+  });
   it('コーナーと安定性が高いほど速い', () => {
     const low = simulateLap(params, DEFAULT_COURSE, { corner: 30, stability: 20 })!;
     const high = simulateLap(params, DEFAULT_COURSE, { corner: 90, stability: 90 })!;

@@ -55,7 +55,7 @@ const AIR_DENSITY = 1.2;
 
 export const DEFAULT_ACCEL = {
   efficiency: 0.7,
-  rollingResistance: 0.04,
+  rollingResistance: 0.03,
   dragArea: 0.0008,
 };
 
