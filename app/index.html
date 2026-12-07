@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1e40af" />
+    <script>
+      // 初回表示のちらつきを防ぐため、描画前にテーマを適用する
+      (function () {
+        var p = 'system';
+        try { p = localStorage.getItem('mini4wd-app/theme') || 'system'; } catch (e) {}
+        var light = p === 'light' || (p === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+      })();
+    </script>
     <title>ミニ四駆 レース準備</title>
   </head>
   <body>

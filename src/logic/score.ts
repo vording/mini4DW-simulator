@@ -32,12 +32,12 @@ export function buildScores(stats: BuildStats, check: CheckSummary, totalEquippe
 /** カテゴリ別の重量内訳（重量の大きい順） */
 export function weightBreakdown(build: MachineBuild, parts: Part[]): { label: string; value: number }[] {
   const byId = new Map(parts.map((p) => [p.id, p]));
-  const sums = new Map<PartCategory | 'その他（追加重量）', number>();
+  const sums = new Map<PartCategory | '追加重量', number>();
   for (const id of equippedIds(build.slots)) {
     const p = byId.get(id);
     if (!p || p.weightG === null) continue;
     sums.set(p.category, (sums.get(p.category) ?? 0) + p.weightG);
   }
-  if (build.extraWeightG > 0) sums.set('その他（追加重量）', build.extraWeightG);
+  if (build.extraWeightG > 0) sums.set('追加重量', build.extraWeightG);
   return [...sums.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
 }

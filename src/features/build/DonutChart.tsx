@@ -46,7 +46,9 @@ export function DonutChart({ items, unit, center }: { items: DonutItem[]; unit: 
           {items.map((it, i) => (
             <li key={it.label}>
               <span className="legend-dot" style={{ background: COLORS[i % COLORS.length] }} aria-hidden />
-              {it.label}
+              <span className="legend-name" title={it.label}>
+                {it.label}
+              </span>
               <span className="legend-val">
                 {Math.round(it.value * 10) / 10}
                 {unit}

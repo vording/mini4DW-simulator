@@ -3,6 +3,7 @@ import { useAppData } from '../../storage/AppDataContext';
 import { exportData, exportFileName, importData } from '../../logic/backup';
 import { createDefaultData } from '../../storage/defaults';
 import { Panel } from '../../components/Panel';
+import type { ThemePref } from '../../components/useTheme';
 
 function BackupSection() {
   const { data, replace } = useAppData();
@@ -82,7 +83,21 @@ function BackupSection() {
   );
 }
 
-export function SettingsScreen({ onOpenRegulationSettings }: { onOpenRegulationSettings: () => void }) {
+const THEME_OPTIONS: [ThemePref, string][] = [
+  ['system', '端末に合わせる'],
+  ['light', 'ライト'],
+  ['dark', 'ダーク'],
+];
+
+export function SettingsScreen({
+  onOpenRegulationSettings,
+  themePref,
+  onThemeChange,
+}: {
+  onOpenRegulationSettings: () => void;
+  themePref: ThemePref;
+  onThemeChange: (p: ThemePref) => void;
+}) {
   const { data } = useAppData();
   return (
     <div className="screen">
@@ -93,6 +108,26 @@ export function SettingsScreen({ onOpenRegulationSettings }: { onOpenRegulationS
         </div>
       </header>
       <div className="settings-grid">
+        <Panel title="表示">
+          <div className="field">
+            <span className="label">テーマ</span>
+            <div className="segmented" role="radiogroup" aria-label="テーマ">
+              {THEME_OPTIONS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={themePref === id}
+                  className={`segment${themePref === id ? ' is-active' : ''}`}
+                  onClick={() => onThemeChange(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="hint">この設定は端末ごとに保存されます（バックアップには含まれません）。</p>
+          </div>
+        </Panel>
         <Panel title="レギュレーション">
           <p className="note">
             規定値のセット（{data.regulationSets.map((s) => s.name).join('、')}）を編集します。規定値は仮の値です。タミヤ公式の最新の競技規則で確認してください。

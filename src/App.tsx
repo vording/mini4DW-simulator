@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAppData } from './storage/AppDataContext';
 import { Starfield } from './components/Starfield';
+import { useTheme } from './components/useTheme';
 import { BuildScreen } from './features/build/BuildScreen';
 import { InventoryScreen } from './features/inventory/InventoryScreen';
 import { RpmScreen } from './features/rpm/RpmScreen';
@@ -20,13 +21,14 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('build');
   const [regSettings, setRegSettings] = useState(false);
   const { warning, dismissWarning } = useAppData();
+  const { pref, theme, setPref } = useTheme();
 
   let content;
   if (tab === 'settings' && regSettings) content = <RegulationSettingsScreen onBack={() => setRegSettings(false)} />;
   else if (tab === 'build') content = <BuildScreen />;
   else if (tab === 'parts') content = <InventoryScreen />;
   else if (tab === 'rpm') content = <RpmScreen />;
-  else content = <SettingsScreen onOpenRegulationSettings={() => setRegSettings(true)} />;
+  else content = <SettingsScreen onOpenRegulationSettings={() => setRegSettings(true)} themePref={pref} onThemeChange={setPref} />;
 
   return (
     <div className="app">
@@ -55,6 +57,16 @@ export default function App() {
             <span className="tab-label">{t.label}</span>
           </button>
         ))}
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={() => setPref(theme === 'dark' ? 'light' : 'dark')}
+          aria-label={theme === 'dark' ? 'ライトモードにする' : 'ダークモードにする'}
+          title={theme === 'dark' ? 'ライトモードにする' : 'ダークモードにする'}
+        >
+          <span aria-hidden>{theme === 'dark' ? '☀️' : '🌙'}</span>
+          <span className="theme-toggle-label">{theme === 'dark' ? 'ライト' : 'ダーク'}</span>
+        </button>
       </nav>
       <main className="main">
         {warning && (
