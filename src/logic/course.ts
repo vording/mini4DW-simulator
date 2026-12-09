@@ -1,5 +1,5 @@
 import type { Course } from '../types';
-import { runSegment, type AccelParams } from './accel';
+import { getModel, runSegment, type AccelParams } from './accel';
 
 /**
  * コースのひな形。「1周」は1レーン分の周回（レースでは全レーンを1周ずつ走る）。
@@ -170,6 +170,8 @@ export function simulateLap(
   effects: { corner: number | null; stability: number },
 ): LapResult | null {
   if (!validCourse(course)) return null;
+  const model = getModel(params);
+  if (!model) return null;
   const n = Math.round(course.cornerCount);
   const straightLen = (course.lengthM * course.straightPct) / 100 / n;
   const cornerLen = (course.lengthM * (100 - course.straightPct)) / 100 / n;
@@ -191,7 +193,7 @@ export function simulateLap(
     let cornerEntrySpeed = 0;
     let jumpSpeed: number | null = null;
     for (let i = 0; i < n; i++) {
-      const seg = runSegment(params, v, straightLen);
+      const seg = runSegment(model, v, straightLen);
       if (!seg) return null;
       straightTime += seg.time;
       maxSpeed = Math.max(maxSpeed, seg.vMax);

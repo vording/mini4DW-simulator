@@ -67,7 +67,7 @@ export function validAccelParams(p: AccelParams): boolean {
   return [p.rpm, p.stallTorqueMNm, p.gearRatio, p.tireDiameterMm, p.massG, p.voltage].every(isPos);
 }
 
-interface Model {
+export interface Model {
   m: number;
   noLoadSpeed: number;
   terminalSpeed: number;
@@ -75,9 +75,97 @@ interface Model {
   slipAtStart: boolean;
   /** 加速度 (m/s²) */
   accel: (v: number) => number;
+  /** 静止から加速したときの 時間・距離・速度 の表（必要になったときに作る） */
+  curve?: Curve;
 }
 
+interface Curve {
+  t: Float64Array;
+  x: Float64Array;
+  v: Float64Array;
+  n: number;
+}
+
+const CURVE_DT = 0.004;
+const CURVE_MAX_T = 60;
+
+/** 静止からの加速カーブを1回だけ計算して表にする。v は単調に増える */
+function curveOf(model: Model): Curve {
+  if (model.curve) return model.curve;
+  const cap = Math.ceil(CURVE_MAX_T / CURVE_DT) + 2;
+  const t = new Float64Array(cap);
+  const x = new Float64Array(cap);
+  const v = new Float64Array(cap);
+  let n = 1;
+  // 終端速度のごく近くまで来たら打ち切る（以降は等速とみなす）
+  const vStop = model.terminalSpeed * 0.99995;
+  while (n < cap && v[n - 1] < vStop) {
+    const vNext = step(model, v[n - 1], CURVE_DT);
+    if (vNext <= v[n - 1]) break;
+    t[n] = t[n - 1] + CURVE_DT;
+    x[n] = x[n - 1] + ((v[n - 1] + vNext) / 2) * CURVE_DT;
+    v[n] = vNext;
+    n++;
+  }
+  model.curve = { t, x, v, n };
+  return model.curve;
+}
+
+/** 単調増加の配列 arr[0..n) で value を挟む位置 i（arr[i] <= value < arr[i+1]）と割合 */
+function locate(arr: Float64Array, n: number, value: number): [number, number] {
+  let lo = 0;
+  let hi = n - 1;
+  if (value <= arr[0]) return [0, 0];
+  if (value >= arr[hi]) return [hi, 0];
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid] <= value) lo = mid;
+    else hi = mid;
+  }
+  const span = arr[lo + 1] - arr[lo];
+  return [lo, span > 0 ? (value - arr[lo]) / span : 0];
+}
+
+const lerp = (arr: Float64Array, i: number, f: number) => (f === 0 ? arr[i] : arr[i] + (arr[i + 1] - arr[i]) * f);
+
+/** 加速カーブ上で、距離 xq の時点の時間と速度。表の先は終端速度の等速とみなす */
+function atDistance(c: Curve, xq: number): { t: number; v: number } {
+  const last = c.n - 1;
+  if (xq >= c.x[last]) {
+    const vEnd = c.v[last];
+    return { t: c.t[last] + (vEnd > 0 ? (xq - c.x[last]) / vEnd : Infinity), v: vEnd };
+  }
+  const [i, f] = locate(c.x, c.n, xq);
+  return { t: lerp(c.t, i, f), v: lerp(c.v, i, f) };
+}
+
+// 同じパラメータのモデルは使い回す（ランキング・ギヤ比比較などで何度も呼ばれるため）
+const modelCache = new Map<string, Model | null>();
+const MODEL_CACHE_MAX = 300;
+const paramsKey = (p: AccelParams) =>
+  `${p.rpm}|${p.stallTorqueMNm}|${p.gearRatio}|${p.tireDiameterMm}|${p.massG}|${p.voltage}|${p.efficiency}|${p.rollingResistance}|${p.dragArea}|${p.grip}`;
+
 /** 運動モデルを組み立てる（パラメータが不正なら null） */
+export function getModel(p: AccelParams): Model | null {
+  const key = paramsKey(p);
+  const hit = modelCache.get(key);
+  if (hit !== undefined) return hit;
+  const m = buildModel(p);
+  if (modelCache.size >= MODEL_CACHE_MAX) modelCache.delete(modelCache.keys().next().value!);
+  modelCache.set(key, m);
+  return m;
+}
+
+/**
+ * 1ステップ進める（ホイン法＝2次のルンゲ・クッタ）。
+ * 刻みを粗くしても精度が落ちにくいので、細かい刻みのオイラー法より計算がずっと少ない
+ */
+function step(model: Model, v: number, dt: number): number {
+  const a1 = model.accel(v);
+  const vPred = Math.max(0, v + a1 * dt);
+  return Math.max(0, v + ((a1 + model.accel(vPred)) / 2) * dt);
+}
+
 function buildModel(p: AccelParams): Model | null {
   if (!validAccelParams(p)) return null;
   const eta = p.efficiency ?? DEFAULT_ACCEL.efficiency;
@@ -119,40 +207,32 @@ function buildModel(p: AccelParams): Model | null {
 export function simulateStraight(
   p: AccelParams,
   distanceM = 20,
-  { dt = 0.0005, maxTime = 15, sampleEvery = 0.02 } = {},
+  { maxTime = 15, sampleEvery = 0.02 } = {},
 ): AccelResult | null {
-  const model = buildModel(p);
+  const model = getModel(p);
   if (!model) return null;
   const { noLoadSpeed, terminalSpeed, cannotStart, slipAtStart } = model;
 
   const samples: AccelSample[] = [{ t: 0, x: 0, v: 0 }];
-  let t = 0;
-  let x = 0;
-  let v = 0;
-  let nextSample = sampleEvery;
   let timeToDistance: number | null = null;
   let speedAtDistance: number | null = null;
 
   if (!cannotStart) {
-    while (t < maxTime) {
-      const vNext = Math.max(0, v + model.accel(v) * dt);
-      const xNext = x + ((v + vNext) / 2) * dt;
-      if (xNext >= distanceM) {
-        // 区間内で線形補間
-        const frac = (distanceM - x) / (xNext - x);
-        timeToDistance = t + frac * dt;
-        speedAtDistance = v + (vNext - v) * frac;
-        samples.push({ t: timeToDistance, x: distanceM, v: speedAtDistance });
-        break;
-      }
-      t += dt;
-      x = xNext;
-      v = vNext;
-      if (t >= nextSample) {
-        samples.push({ t, x, v });
-        nextSample += sampleEvery;
-      }
+    const c = curveOf(model);
+    const hit = atDistance(c, distanceM);
+    if (hit.t <= maxTime) {
+      timeToDistance = hit.t;
+      speedAtDistance = hit.v;
     }
+    const tEnd = timeToDistance ?? maxTime;
+    for (let ts = sampleEvery; ts < tEnd; ts += sampleEvery) {
+      const [i, f] = locate(c.t, c.n, ts);
+      if (ts >= c.t[c.n - 1]) {
+        const vEnd = c.v[c.n - 1];
+        samples.push({ t: ts, x: c.x[c.n - 1] + vEnd * (ts - c.t[c.n - 1]), v: vEnd });
+      } else samples.push({ t: ts, x: lerp(c.x, i, f), v: lerp(c.v, i, f) });
+    }
+    if (timeToDistance !== null) samples.push({ t: timeToDistance, x: distanceM, v: speedAtDistance! });
   }
 
   return { samples, timeToDistance, speedAtDistance, terminalSpeed, noLoadSpeed, cannotStart, slipAtStart };
@@ -163,19 +243,32 @@ export function simulateStraight(
  * 駆動力より抵抗が大きければ減速する（止まってしまう場合は null）
  */
 export function runSegment(
-  p: AccelParams,
+  p: AccelParams | Model,
   v0: number,
   distanceM: number,
-  { dt = 0.002, maxTime = 60 } = {},
+  { dt = 0.008, maxTime = 60 } = {},
 ): { time: number; vEnd: number; vMax: number } | null {
-  const model = buildModel(p);
+  const model = 'accel' in p && typeof p.accel === 'function' ? (p as Model) : getModel(p as AccelParams);
   if (!model || distanceM <= 0) return distanceM <= 0 ? { time: 0, vEnd: v0, vMax: v0 } : null;
+  // 加速中（終端速度より遅い）なら、加速カーブの表から求める
+  if (!model.cannotStart && v0 >= 0 && v0 < model.terminalSpeed) {
+    const c = curveOf(model);
+    if (v0 <= c.v[c.n - 1]) {
+      const [i, f] = locate(c.v, c.n, v0);
+      const t0 = lerp(c.t, i, f);
+      const x0 = lerp(c.x, i, f);
+      const end = atDistance(c, x0 + distanceM);
+      const time = end.t - t0;
+      if (time <= maxTime) return { time, vEnd: end.v, vMax: Math.max(v0, end.v) };
+      return null;
+    }
+  }
   let t = 0;
   let x = 0;
   let v = v0;
   let vMax = v0;
   while (t < maxTime) {
-    const vNext = Math.max(0, v + model.accel(v) * dt);
+    const vNext = step(model, v, dt);
     if (vNext === 0 && v === 0) return null;
     const xNext = x + ((v + vNext) / 2) * dt;
     if (xNext >= distanceM) {

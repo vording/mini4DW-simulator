@@ -1,5 +1,3 @@
-import { useAnimatedNumber } from '../../components/useAnimatedNumber';
-
 interface Props {
   label: string;
   value: number | null;
@@ -14,7 +12,7 @@ interface Props {
 }
 
 export function StatTile({ label, value, unit, digits = 1, base, better = 'none', note, accent }: Props) {
-  const animated = useAnimatedNumber(value);
+  const animated = value;
   const fmt = (n: number) => n.toLocaleString('ja-JP', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const diff = value !== null && base !== null && base !== undefined ? value - base : null;
   const eps = Math.pow(10, -digits) / 2;
