@@ -5,14 +5,16 @@ import { Starfield } from './components/Starfield';
 import { useTheme } from './components/useTheme';
 import { BuildScreen } from './features/build/BuildScreen';
 import { InventoryScreen } from './features/inventory/InventoryScreen';
+import { CourseScreen } from './features/course/CourseScreen';
 import { RpmScreen } from './features/rpm/RpmScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { RegulationSettingsScreen } from './features/regulation/RegulationSettingsScreen';
 
-export type Tab = 'build' | 'parts' | 'rpm' | 'settings';
+export type Tab = 'build' | 'course' | 'parts' | 'rpm' | 'settings';
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'build', label: '試作', icon: 'build' },
+  { id: 'course', label: 'コース対策', icon: 'tune' },
   { id: 'parts', label: 'パーツ', icon: 'inventory_2' },
   { id: 'rpm', label: '回転数', icon: 'cyclone' },
   { id: 'settings', label: '設定', icon: 'settings' },
@@ -27,6 +29,7 @@ export default function App() {
   let content;
   if (tab === 'settings' && regSettings) content = <RegulationSettingsScreen onBack={() => setRegSettings(false)} />;
   else if (tab === 'build') content = <BuildScreen />;
+  else if (tab === 'course') content = <CourseScreen />;
   else if (tab === 'parts') content = <InventoryScreen />;
   else if (tab === 'rpm') content = <RpmScreen />;
   else content = <SettingsScreen onOpenRegulationSettings={() => setRegSettings(true)} themePref={pref} onThemeChange={setPref} />;

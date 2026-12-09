@@ -1,7 +1,9 @@
 import type {
   AppData,
   Course,
+  CourseSection,
   BuildSlots,
+  KnowledgeNote,
   MachineBuild,
   NumericLimit,
   Part,
@@ -13,7 +15,8 @@ import type {
 } from '../types';
 import { NUMERIC_SPEC_KEYS, PART_CATEGORIES, PART_MATERIALS, SCHEMA_VERSION } from '../types';
 import { createDefaultData, defaultParts, defaultRegulationSet, DEFAULT_RPM_SETTINGS } from '../storage/defaults';
-import { DEFAULT_COURSE, LEGACY_PRESET_NAMES, validCourse } from './course';
+import { cloneCourse, COURSE_PRESETS, DEFAULT_COURSE, LEGACY_PRESET_NAMES, validCourse } from './course';
+import { isSectionId, MAX_SECTION_COUNT } from './sections';
 import { ROLLER_SLOTS, ROLLER_TIERS, SPEC_FIELDS, SPEC_KIND_BY_CATEGORY, emptySpec, rollerKey, rollersFromList } from './parts';
 
 export const EXPORT_APP_ID = 'mini4wd-race-prep';
@@ -185,8 +188,46 @@ function checkBuild(v: unknown, i: number, partIds: Set<string>): MachineBuild {
 }
 
 /** コース設定。無い・不正なら標準のコースにする（古いデータには無い） */
+/** コースのセクション。セクションのない旧データは、同じ名前のひな形があればその構成を使う */
+function checkSections(v: unknown, name: string): CourseSection[] {
+  if (!Array.isArray(v)) return COURSE_PRESETS.find((p) => p.name === name)?.sections.map((x) => ({ ...x })) ?? [];
+  const out: CourseSection[] = [];
+  for (const x of v) {
+    if (!isObj(x) || !isSectionId(x.type) || !isNum(x.count)) continue;
+    const count = Math.round(x.count);
+    if (count < 1 || count > MAX_SECTION_COUNT || out.some((o) => o.type === x.type)) continue;
+    out.push({ type: x.type, count });
+  }
+  return out;
+}
+
+const MAX_NOTE_TEXT = 2000;
+
+/** 自分で書いたセッティングのメモ。壊れたものは読み飛ばす */
+function checkNotes(v: unknown): KnowledgeNote[] {
+  if (!Array.isArray(v)) return [];
+  const out: KnowledgeNote[] = [];
+  for (const x of v) {
+    if (!isObj(x) || !isStr(x.id) || !isStr(x.title) || !x.title.trim()) continue;
+    const sources = Array.isArray(x.sources)
+      ? x.sources
+          .filter((s): s is Obj => isObj(s) && isStr(s.url) && /^https?:\/\//.test(s.url))
+          .map((s) => ({ label: isStr(s.label) ? s.label.slice(0, 200) : '', url: (s.url as string).slice(0, 500) }))
+      : [];
+    out.push({
+      id: x.id,
+      title: x.title.slice(0, 200),
+      sections: Array.isArray(x.sections) ? [...new Set(x.sections.filter(isSectionId))] : [],
+      body: isStr(x.body) ? x.body.slice(0, MAX_NOTE_TEXT) : '',
+      sources,
+      builtin: false,
+    });
+  }
+  return out;
+}
+
 function checkCourse(v: unknown): Course {
-  if (!isObj(v) || (isStr(v.name) && LEGACY_PRESET_NAMES.includes(v.name))) return { ...DEFAULT_COURSE };
+  if (!isObj(v) || (isStr(v.name) && LEGACY_PRESET_NAMES.includes(v.name))) return cloneCourse(DEFAULT_COURSE);
   const c = {
     name: isStr(v.name) ? v.name : DEFAULT_COURSE.name,
     lengthM: v.lengthM,
@@ -196,8 +237,9 @@ function checkCourse(v: unknown): Course {
     cornerCount: v.cornerCount,
     jumpCount: v.jumpCount,
     jumpAngleDeg: v.jumpAngleDeg,
+    sections: checkSections(v.sections, isStr(v.name) ? v.name : ''),
   } as Course;
-  return validCourse(c) ? c : { ...DEFAULT_COURSE };
+  return validCourse(c) ? c : cloneCourse(DEFAULT_COURSE);
 }
 
 function checkMeasurement(v: unknown, i: number): RpmMeasurement {
@@ -240,6 +282,7 @@ function validateLatest(d: Obj, lenient = false): AppData {
       : regulationSets[0].id,
     rpmMeasurements: arr(d.rpmMeasurements ?? [], 'rpmMeasurements').map(checkMeasurement),
     course: checkCourse(d.course),
+    knowledgeNotes: checkNotes(d.knowledgeNotes),
     rpmSettings: {
       multiplier: isNum(rs.multiplier) && rs.multiplier > 0 ? rs.multiplier : DEFAULT_RPM_SETTINGS.multiplier,
       durationSec: isNum(rs.durationSec) && rs.durationSec > 0 ? rs.durationSec : DEFAULT_RPM_SETTINGS.durationSec,

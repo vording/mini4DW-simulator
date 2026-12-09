@@ -11,7 +11,7 @@ import {
   type RankMetric,
 } from '../../logic/advisor';
 import { describeCogX } from '../../logic/cog';
-import { COURSE_LIMITS, COURSE_PRESETS, validCourse, type Risk } from '../../logic/course';
+import { cloneCourse, COURSE_LIMITS, COURSE_PRESETS, validCourse, type Risk } from '../../logic/course';
 import { formatYen } from '../../logic/inventory';
 import { parseNumberInput } from '../../logic/validation';
 import type { BuildSlots, Course, MachineBuild, Part, RegulationSet } from '../../types';
@@ -29,7 +29,7 @@ const COURSE_FIELDS: { key: keyof typeof COURSE_LIMITS; label: string; unit: str
   { key: 'jumpAngleDeg', label: 'ジャンプ台の角度', unit: '度' },
 ];
 
-function CourseEditor({ course, onChange }: { course: Course; onChange: (c: Course) => void }) {
+export function CourseEditor({ course, onChange }: { course: Course; onChange: (c: Course) => void }) {
   const [text, setText] = useState<Record<string, string>>(() =>
     Object.fromEntries(COURSE_FIELDS.map((f) => [f.key, String(course[f.key])])),
   );
@@ -84,7 +84,7 @@ export function LapPanel({
           className="select-sm"
           aria-label="コース"
           value={presetIndex >= 0 ? String(presetIndex) : 'custom'}
-          onChange={(e) => e.target.value !== 'custom' && onCourseChange({ ...COURSE_PRESETS[Number(e.target.value)] })}
+          onChange={(e) => e.target.value !== 'custom' && onCourseChange(cloneCourse(COURSE_PRESETS[Number(e.target.value)]))}
         >
           {COURSE_PRESETS.map((p, i) => (
             <option key={p.name} value={i}>

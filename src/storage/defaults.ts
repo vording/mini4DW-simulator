@@ -2,7 +2,7 @@ import type { AppData, MachineBuild, Part, PartCategory, PartMaterial, PartSpec,
 import { SCHEMA_VERSION } from '../types';
 import { newId } from '../logic/id';
 import { emptySlots, rollersFromList } from '../logic/parts';
-import { DEFAULT_COURSE } from '../logic/course';
+import { cloneCourse, DEFAULT_COURSE } from '../logic/course';
 
 const NOW = () => new Date().toISOString();
 
@@ -374,6 +374,7 @@ export function createDefaultData(): AppData {
     activeRegulationSetId: reg.id,
     rpmMeasurements: [],
     rpmSettings: { ...DEFAULT_RPM_SETTINGS },
-    course: { ...DEFAULT_COURSE },
+    course: cloneCourse(DEFAULT_COURSE),
+    knowledgeNotes: [],
   };
 }

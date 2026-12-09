@@ -238,6 +238,49 @@ export interface Course {
   jumpCount: number;
   /** ジャンプ台の角度 (度) */
   jumpAngleDeg: number;
+  /** レイアウト（セクションの種類と数）。コース対策の提案に使う */
+  sections: CourseSection[];
+}
+
+/** コースのセクションの種類（logic/sections.ts の一覧） */
+export type SectionId =
+  | 'dragonBack'
+  | 'jump'
+  | 'steepSlope'
+  | 'slope'
+  | 'laneChange'
+  | 'bank'
+  | 'wave'
+  | 'rocking'
+  | 'rolling'
+  | 'longStraight'
+  | 'technical';
+
+export interface CourseSection {
+  type: SectionId;
+  count: number;
+}
+
+// ---------- 知識プール ----------
+export interface KnowledgeSource {
+  label: string;
+  url: string;
+}
+
+/** コースがマシンに求めること（logic/sections.ts） */
+export type Demand = 'brake' | 'landing' | 'hold' | 'corner' | 'topSpeed' | 'accel';
+
+/** セッティングの知識（症状 → 対策）。builtin はアプリ同梱、それ以外は自分で書いたメモ */
+export interface KnowledgeNote {
+  id: ID;
+  title: string;
+  /** 関係するセクション。空なら全般 */
+  sections: SectionId[];
+  /** 関係する「求めること」（同梱の知識のみ） */
+  demands?: Demand[];
+  body: string;
+  sources: KnowledgeSource[];
+  builtin: boolean;
 }
 
 // ---------- 永続化 ----------
@@ -257,4 +300,6 @@ export interface AppData {
   rpmSettings: RpmSettings;
   /** 1周タイム・危険度の計算に使うコース */
   course: Course;
+  /** 自分で書いたセッティングのメモ（知識プールに加わる） */
+  knowledgeNotes: KnowledgeNote[];
 }

@@ -6,18 +6,104 @@ import { runSegment, type AccelParams } from './accel';
  * - 5レーン公式大会：ジャパンカップの公式コースは全長 約212m（2025年）・232m（2014年、5周回）→ 1周 約43〜46m
  * - 3レーン ジュニアサーキット：3周で約20m（タミヤ公式）→ 1周 約6.7m。大きさは約3.1m×1.4m
  * - オーバルホームサーキット：216×120cm・2レーン。1周 約5m（外周からの推定）
- * 直線の割合・コーナー数・立体セクション（ジャンプ）の数と角度は、レイアウトから見た推定値。
+ * 直線の割合・コーナー数・立体セクション（ジャンプ）の数と角度、セクションの構成は、レイアウトから見た推定値。
+ * ジャンプ系のセクション（ドラゴンバック・ジャンプ台・急な坂）の数はジャンプの数とそろえている。
  */
 export const COURSE_PRESETS: Course[] = [
-  { name: '5レーン 公式大会（ジャパンカップ級）', lengthM: 44, laneCount: 5, straightPct: 55, cornerCount: 8, jumpCount: 3, jumpAngleDeg: 15 },
-  { name: '5レーン ショップ常設（推定）', lengthM: 28, laneCount: 5, straightPct: 55, cornerCount: 6, jumpCount: 2, jumpAngleDeg: 12 },
-  { name: '5レーン テクニカル（推定）', lengthM: 36, laneCount: 5, straightPct: 40, cornerCount: 10, jumpCount: 4, jumpAngleDeg: 18 },
-  { name: '5レーン スピード（推定）', lengthM: 48, laneCount: 5, straightPct: 70, cornerCount: 6, jumpCount: 1, jumpAngleDeg: 10 },
-  { name: '3レーン ジュニアサーキット', lengthM: 6.7, laneCount: 3, straightPct: 50, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
-  { name: 'オーバルホームサーキット（2レーン）', lengthM: 5, laneCount: 2, straightPct: 38, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0 },
+  {
+    name: '5レーン 公式大会（ジャパンカップ級）',
+    lengthM: 44,
+    laneCount: 5,
+    straightPct: 55,
+    cornerCount: 8,
+    jumpCount: 3,
+    jumpAngleDeg: 15,
+    sections: [
+      { type: 'dragonBack', count: 2 },
+      { type: 'steepSlope', count: 1 },
+      { type: 'laneChange', count: 1 },
+      { type: 'wave', count: 1 },
+    ],
+  },
+  {
+    // 2025年の公式サーキット：全長 約212m。ウェーブ・ローリングライズ・ローリングフォールが各所にあり、
+    // レーンチェンジは「レヴズチェンジャー」（タミヤの大会レポートより）。セクションの数は推定
+    name: 'ジャパンカップ2025（Wakening Venom・推定）',
+    lengthM: 42.4,
+    laneCount: 5,
+    straightPct: 50,
+    cornerCount: 8,
+    jumpCount: 0,
+    jumpAngleDeg: 0,
+    sections: [
+      { type: 'laneChange', count: 1 },
+      { type: 'wave', count: 3 },
+      { type: 'rolling', count: 2 },
+    ],
+  },
+  {
+    name: '5レーン ショップ常設（推定）',
+    lengthM: 28,
+    laneCount: 5,
+    straightPct: 55,
+    cornerCount: 6,
+    jumpCount: 2,
+    jumpAngleDeg: 12,
+    sections: [
+      { type: 'dragonBack', count: 1 },
+      { type: 'jump', count: 1 },
+      { type: 'laneChange', count: 1 },
+    ],
+  },
+  {
+    name: '5レーン テクニカル（推定）',
+    lengthM: 36,
+    laneCount: 5,
+    straightPct: 40,
+    cornerCount: 10,
+    jumpCount: 4,
+    jumpAngleDeg: 18,
+    sections: [
+      { type: 'dragonBack', count: 2 },
+      { type: 'jump', count: 1 },
+      { type: 'steepSlope', count: 1 },
+      { type: 'laneChange', count: 1 },
+      { type: 'wave', count: 1 },
+      { type: 'technical', count: 2 },
+    ],
+  },
+  {
+    name: '5レーン スピード（推定）',
+    lengthM: 48,
+    laneCount: 5,
+    straightPct: 70,
+    cornerCount: 6,
+    jumpCount: 1,
+    jumpAngleDeg: 10,
+    sections: [
+      { type: 'dragonBack', count: 1 },
+      { type: 'bank', count: 1 },
+      { type: 'longStraight', count: 2 },
+    ],
+  },
+  {
+    name: '3レーン ジュニアサーキット',
+    lengthM: 6.7,
+    laneCount: 3,
+    straightPct: 50,
+    cornerCount: 4,
+    jumpCount: 0,
+    jumpAngleDeg: 0,
+    sections: [{ type: 'laneChange', count: 1 }],
+  },
+  { name: 'オーバルホームサーキット（2レーン）', lengthM: 5, laneCount: 2, straightPct: 38, cornerCount: 4, jumpCount: 0, jumpAngleDeg: 0, sections: [] },
 ];
 
 export const DEFAULT_COURSE: Course = COURSE_PRESETS[0];
+
+export function cloneCourse(c: Course): Course {
+  return { ...c, sections: c.sections.map((x) => ({ ...x })) };
+}
 
 /** 以前のバージョンのひな形の名前（読み込み時に新しい既定のコースに置き換える） */
 export const LEGACY_PRESET_NAMES = ['3レーン（標準・目安）', '5レーン 大会コース（目安）', 'テクニカル（コーナー多め）', 'ストレート（直線多め）'];

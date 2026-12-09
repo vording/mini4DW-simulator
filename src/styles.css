@@ -2932,3 +2932,80 @@ input[aria-invalid='true'] {
 }
 
 
+
+/* ===== コース対策 ===== */
+.course-grid-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 14px;
+  align-items: start;
+}
+.course-layout { grid-row: span 2; }
+.course-advice { grid-column: 2; }
+.course-pool { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  .course-grid-layout { grid-template-columns: minmax(0, 1fr); }
+  .course-layout, .course-advice, .course-pool { grid-row: auto; grid-column: auto; }
+}
+
+.section-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.section-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 8px; border: 1px solid var(--c-line); border-radius: 8px;
+}
+.section-row.is-on { border-color: var(--c-line-strong); background: rgba(var(--accent-rgb), 0.07); }
+.section-info { display: grid; min-width: 0; }
+.section-name { font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.section-desc { font-size: 0.74rem; color: var(--c-muted); }
+
+.demand-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.demand {
+  display: grid; grid-template-columns: 9em auto 2em 1fr; gap: 10px; align-items: center; font-size: 0.86rem;
+}
+.demand-name { font-weight: 700; }
+.demand-bar { display: inline-flex; gap: 3px; }
+.demand-bar span { width: 18px; height: 8px; border-radius: 2px; background: rgba(var(--muted-rgb), 0.2); }
+.demand-bar span.is-on { background: rgb(var(--accent-rgb)); }
+.demand--3 .demand-bar span.is-on { background: rgb(var(--warn-rgb)); }
+.demand-level { font-weight: 700; }
+.demand--0 { opacity: 0.55; }
+.demand-state { font-size: 0.76rem; color: var(--c-muted); text-align: right; }
+
+.advice-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.advice {
+  border: 1px solid var(--c-line); border-left-width: 4px; border-radius: 8px; padding: 10px 12px;
+  display: grid; gap: 6px;
+}
+.advice--p3 { border-left-color: rgb(var(--ng-rgb)); }
+.advice--p2 { border-left-color: rgb(var(--accent-rgb)); }
+.advice--p1 { border-left-color: rgba(var(--muted-rgb), 0.6); }
+.advice-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.advice-priority { font-size: 0.72rem; font-weight: 800; padding: 1px 8px; border-radius: 999px; }
+.advice-priority--3 { background: var(--c-ng-weak); color: rgb(var(--ng-rgb)); }
+.advice-priority--2 { background: rgba(var(--accent-rgb), 0.14); color: rgb(var(--accent-rgb)); }
+.advice-priority--1 { background: rgba(var(--muted-rgb), 0.14); color: var(--c-muted); }
+.advice-title { font-weight: 800; }
+.advice-reason { margin: 0; font-size: 0.86rem; }
+.advice-tips { margin: 0; padding-left: 1.2em; font-size: 0.8rem; color: var(--c-muted); }
+.advice-kn { display: grid; gap: 4px; }
+.advice-kn-label { font-size: 0.72rem; font-weight: 700; color: var(--c-muted); }
+.advice-actions { display: flex; justify-content: flex-end; }
+.advice-bulk { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+
+.kn-list { display: grid; gap: 6px; margin: 8px 0; }
+.kn-item { border: 1px solid var(--c-line); border-radius: 6px; padding: 6px 10px; font-size: 0.84rem; }
+.kn-item > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.kn-title { font-weight: 700; margin-right: 4px; }
+.kn-body { margin: 6px 0; line-height: 1.6; }
+.kn-sources { margin: 0 0 6px; padding-left: 1.2em; font-size: 0.76rem; word-break: break-all; }
+.kn-sources a { color: rgb(var(--accent-rgb)); }
+.advice-head input[type='checkbox'] { width: 18px; height: 18px; flex: none; margin: 0; accent-color: rgb(var(--accent-rgb)); }
+.section-row > .stepper { flex: none; }
+.section-info { flex: 1 1 auto; }
+@media (max-width: 600px) {
+  .section-row { padding: 6px; gap: 6px; }
+  .section-desc { display: none; }
+  .demand { grid-template-columns: 8em auto 2em; }
+  .demand-state { grid-column: 1 / -1; text-align: left; margin-top: -4px; }
+  .demand-state:empty { display: none; }
+}
