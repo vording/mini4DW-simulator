@@ -11,6 +11,8 @@ interface Props {
   parts: Part[];
   slots: BuildSlots;
   onEquip: (part: Part, slot: SlotKey) => void;
+  /** 装着中のボタンを押したとき外す。複数スロットは index 番目 */
+  onRemove?: (slot: SlotKey, index?: number) => void;
   /** 指定するとそのスロットに付けられるパーツだけを出す */
   targetSlot?: SlotKey | null;
   category: PartCategory | 'all';
@@ -29,7 +31,7 @@ const SHORT: Partial<Record<SlotKey, string>> = {
   others: '追加',
 };
 
-export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCategoryChange }: Props) {
+export function PartShelf({ parts, slots, onEquip, onRemove, targetSlot, category, onCategoryChange }: Props) {
   const [query, setQuery] = useState('');
 
   // 装着中のパーツを先に、シャーシに付かないパーツを最後に並べる（それ以外は元の順）
@@ -92,10 +94,13 @@ export function PartShelf({ parts, slots, onEquip, targetSlot, category, onCateg
                     <button
                       key={t}
                       type="button"
-                      className={`btn btn--sm ${active ? 'btn--ghost' : 'btn--outline'}`}
-                      disabled={active || (!!unfit && !active)}
-                      onClick={() => onEquip(p, t)}
-                      title={`${slotLabel(t)}に装着`}
+                      className={`btn btn--sm ${active ? 'btn--ghost shelf-on' : 'btn--outline'}`}
+                      disabled={active ? !onRemove : !!unfit}
+                      aria-pressed={active}
+                      onClick={() =>
+                        active ? onRemove?.(t, single ? undefined : slots[t as MultiSlotKey].indexOf(p.id)) : onEquip(p, t)
+                      }
+                      title={active ? `${slotLabel(t)}から外す` : `${slotLabel(t)}に装着`}
                     >
                       {active ? (targets.length > 1 ? `✓ ${SHORT[t] ?? '装着中'}` : '装着中') : targets.length > 1 || !single ? SHORT[t] ?? '装着' : '装着'}
                     </button>

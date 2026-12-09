@@ -322,6 +322,7 @@ export function BuildScreen() {
       parts={data.parts}
       slots={build.slots}
       onEquip={onEquip}
+      onRemove={onRemove}
       category={shelfCategory}
       onCategoryChange={(c) => {
         setShelfCategory(c);
@@ -623,6 +624,7 @@ export function BuildScreen() {
             parts={data.parts}
             slots={build.slots}
             onEquip={onEquip}
+            onRemove={onRemove}
             targetSlot={sheetSlot === 'others' ? null : sheetSlot}
             category={sheetSlot === 'others' ? shelfCategory : SLOT_CATEGORY[sheetSlot]}
             onCategoryChange={setShelfCategory}

@@ -3009,3 +3009,5 @@ input[aria-invalid='true'] {
   .demand-state { grid-column: 1 / -1; text-align: left; margin-top: -4px; }
   .demand-state:empty { display: none; }
 }
+.shelf-on::after { content: '×'; margin-left: 4px; opacity: 0.6; }
+.shelf-on:hover:not(:disabled) { color: rgb(var(--ng-rgb)); border-color: rgba(var(--ng-rgb), 0.5); }
